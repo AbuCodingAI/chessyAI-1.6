@@ -1,33 +1,29 @@
+# Chessy 1.6 standalone training image (build from within chessy-1.6/)
 FROM ubuntu:22.04
 
-# Install dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     cmake \
-    git \
     python3 \
-    python3-pip \
-    wget \
+    stockfish \
     && rm -rf /var/lib/apt/lists/*
 
-# Set working directory
 WORKDIR /app
 
-# Copy project files
 COPY . .
 
-# Download Stockfish if not present
-RUN if [ ! -f stockfish/stockfish ]; then \
-    mkdir -p stockfish && \
-    wget -q https://github.com/official-stockfish/Stockfish/releases/download/sf_16/stockfish-ubuntu-x86-64-avx2 -O stockfish/stockfish && \
-    chmod +x stockfish/stockfish; \
-    fi
+RUN rm -rf build bin && mkdir -p build && cd build && \
+    cmake .. -DCMAKE_BUILD_TYPE=Release && \
+    make -j"$(nproc)" && \
+    mkdir -p ../bin && \
+    cp bin/chessy-1.6 ../bin/chessy-1.6
 
-# Build the project
-RUN chmod +x build.sh && ./build.sh
+RUN ./bin/chessy-1.6 --perft 4 | grep -q "perft(4) = 197281" || \
+    (echo "PERFT FAILED - move generation broken" && exit 1)
 
-# Install Python dependencies
-RUN pip install -r requirements.txt
+ENV STOCKFISH_PATH=/usr/games/stockfish
+ENV PYTHONUNBUFFERED=1
 
-# Run training
+EXPOSE 10000
+
 CMD ["python3", "train_cloud.py"]

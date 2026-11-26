@@ -2,51 +2,50 @@
 
 #include <string>
 
-struct OverfittingPrevention {
-    // Early stopping (OPTIMIZED FOR FREE TIER)
-    bool enableEarlyStopping = true;
-    int patienceEpochs = 5;            // Reduced from 10 for faster stopping
-    float minValidationImprovement = 0.001f;  // Minimum improvement threshold
-    
-    // Regularization
-    float l2Regularization = 0.0001f;  // L2 weight decay
-    float dropoutRate = 0.3f;          // Dropout rate (0.2-0.4 typical)
-    
-    // Data augmentation
-    bool enableDataAugmentation = true;
-    float augmentationRate = 0.2f;     // Augment 20% of training data
-    
-    // Validation strategy (OPTIMIZED FOR FREE TIER)
-    int validationSplitRatio = 20;     // 80/20 train/validation split
-    bool enableCrossValidation = false; // Disabled for speed
-    int kFolds = 5;                    // K-fold cross-validation
-};
-
 struct TrainingConfig {
-    // Data generation (OPTIMIZED FOR FREE TIER)
-    int numGamesGeneration = 500;      // Reduced from 1000 for speed
-    int stockfishDepth = 12;           // Reduced from 15 for speed
-    float blunderRate = 0.05f;         // 5% blunder injection
-    
-    // Neural network training (OPTIMIZED FOR FREE TIER)
-    int epochs = 50;                   // Reduced from 100 for speed
-    float learningRate = 0.001f;       // Adam learning rate
-    int batchSize = 32;                // Batch size
-    
-    // Self-play and testing (OPTIMIZED FOR FREE TIER)
-    int numSelfPlayGames = 250;        // Reduced from 500 for speed
-    int numTestGames = 50;             // Reduced from 100 for speed
-    
-    // Overfitting prevention
-    OverfittingPrevention overfitting;
-    
-    // Checkpointing
-    bool enableCheckpointing = true;
-    std::string checkpointDir = "./checkpoints";
-    int checkpointInterval = 3;        // Save every 3 epochs (was 5)
-    
-    // Cloud deployment
-    bool isCloudDeployment = true;     // Enable for cloud
-    int maxTrainingHours = 5;          // Reduced from 24 for free tier (safe limit)
-    std::string modelOutputPath = "./models/chessy-1.6-trained.bin";
+    // --- Data generation: Stockfish plays itself from chosen positions ---
+    int numGames = 20000;          // games to generate this run (0 = reuse data file)
+    int stockfishNodes = 5000;     // search budget per position
+    int threads = 0;               // 0 = all hardware threads
+    std::string dataPath = "./data/positions.bin";  // appended to
+    int seed = 0;                  // 0 = random
+
+    // Self-play: when a network is given here, Chessy plays itself with it and
+    // labels positions with its own search. Stockfish is not used.
+    std::string selfPlayNetwork = "";
+    int selfPlayNodes = 5000;      // search budget per position
+
+    // Where games start (relative weights)
+    float openingWeight = 0.60f;   // random opening moves
+    float imbalanceWeight = 0.20f; // opening with a piece removed or swapped
+    float endgameWeight = 0.20f;   // random legal endgames
+    // Positions you want practised: one FEN per line. Used for `positionsShare`
+    // of the games when the file is set.
+    std::string positionsFile = "";
+    float positionsShare = 0.25f;
+
+    // Blunder injection: the side to move plays a bad move. The position it is
+    // played from is not recorded; the following `punishPlies` are, with
+    // Stockfish answering with its best moves.
+    float blunderRate = 0.04f;     // chance per move
+    int punishPlies = 8;
+
+    // --- Network training ---
+    int epochs = 100;
+    int batchSize = 8192;
+    float learningRate = 0.001f;
+    // Continue from an existing network instead of random weights
+    std::string initialNetworkPath = "";
+    // Target = (1 - resultWeight) * Stockfish score + resultWeight * game result
+    float resultWeight = 0.3f;
+    int validationPercent = 5;
+    int patienceEpochs = 15;
+    std::string modelOutputPath = "./models/chessy-1.6.nnue";
+
+    // Benchmark games against the hand-written evaluation after training
+    int benchmarkGames = 200;      // 0 = skip
+    int benchmarkNodes = 20000;
+
+    // 0 = no limit. Data generation stops after 70% of the budget.
+    float maxTrainingHours = 0.0f;
 };

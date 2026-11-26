@@ -1,415 +1,209 @@
-# 🚀 Chessy 1.6 - C++ Neural Chess Engine
+# Chessy 1.6
 
-A production-grade chess engine written in C++ with neural network evaluation, Stockfish training data, and 5% blunder injection for realistic gameplay.
+A UCI chess engine in C++17 with a small efficiently-updatable neural network
+(NNUE style) trained on Stockfish evaluations. No external libraries.
 
-## 🎯 Features
+## Build
 
-### Core Chess Engine
-- **Proper Chess Rules**: Full implementation of all chess rules
-  - Castling (kingside & queenside)
-  - En passant captures
-  - Pawn promotion
-  - Check/checkmate/stalemate detection
-  
-- **Bitboard Representation**: Fast 64-bit board representation
-  - Efficient move generation
-  - Quick position evaluation
-  - Transposition table support
-
-- **Move Generation**: Complete legal move generation
-  - Pseudo-legal move generation
-  - Legal move filtering
-  - Move validation
-
-### Neural Network
-- **Architecture**: 768 → 512 → 256 → 128 → 1
-  - Input: 768 features (8x8x12 piece placement)
-  - Hidden layers: ReLU activation
-  - Output: Tanh activation (-1 to +1 evaluation)
-
-- **Training**: Supervised learning from Stockfish
-  - 100,000+ training examples
-  - 80/20 train/validation split
-  - Adaptive learning rate
-
-### Training Framework
-- **Stockfish Integration**: High-quality training data
-  - Depth 25 analysis
-  - Clean evaluations
-  - Realistic positions
-
-- **Blunder Injection**: 5% intentional mistakes
-  - AI learns to punish blunders
-  - Realistic game scenarios
-  - Separate blunder detection
-
-- **Self-Play**: Continuous improvement
-  - 100+ self-play games
-  - Fine-tuning on own games
-  - Discover new strategies
-
-### Search Algorithm
-- **Alpha-Beta Search**: Efficient game tree search
-  - Move ordering
-  - Beta cutoffs
-  - Transposition table
-
-- **Quiescence Search**: Capture analysis
-  - Avoid horizon effect
-  - Accurate evaluations
-  - Tactical awareness
-
-## 📋 Requirements
-
-### System Requirements
-- **OS**: Windows, Linux, macOS
-- **Compiler**: C++17 compatible (MSVC, GCC, Clang)
-- **RAM**: 4GB minimum (8GB recommended)
-- **Disk**: 2GB for training data and models
-
-### Dependencies
-- **Eigen3**: Linear algebra library
-- **Boost**: Process management
-- **nlohmann/json**: JSON serialization
-- **Stockfish**: Chess engine (for training)
-
-### Installation
-
-#### Windows (vcpkg)
 ```bash
-# Install vcpkg
-git clone https://github.com/Microsoft/vcpkg.git
-cd vcpkg
-.\vcpkg\integrate install
-
-# Install dependencies
-.\vcpkg install eigen:x64-windows
-.\vcpkg install boost:x64-windows
-.\vcpkg install nlohmann-json:x64-windows
-
-# Download Stockfish
-# https://stockfishchess.org/download/
-# Extract to: stockfish/stockfish-windows-x86-64-avx2.exe
+./build.sh                      # Linux / macOS  ->  bin/chessy-1.6
+build.bat                       # Windows (Visual Studio 2022)
 ```
 
-#### Linux (apt)
+Needs CMake 3.16+ and a C++17 compiler. The build targets CPUs with AVX2; on
+older hardware add `-DCHESSY_AVX2=OFF` to the CMake configure command.
+
+## Play
+
+**On a board in your browser** (Linux / macOS):
+
 ```bash
-sudo apt-get install libeigen3-dev libboost-all-dev nlohmann-json3-dev
-
-# Download Stockfish
-wget https://github.com/official-stockfish/Stockfish/releases/download/sf_15/stockfish_15_linux_x86-64.tar
-tar -xf stockfish_15_linux_x86-64.tar
+./play.sh                                    # opens http://127.0.0.1:8765/
+./play.sh --net data/selfplay/gen4.nnue      # with another network
 ```
 
-#### macOS (brew)
+Click or drag the pieces. Five strength levels, take back, resign, play again,
+and either colour. Games are saved to `data/games/`.
+The first run installs `python-chess` into `.venv/`. On Windows, run
+`pip install chess` and then `python tools/board.py --engine bin/chessy-1.6.exe`.
+
+| Level | How it plays | Rough rating* |
+|---|---|---|
+| Beginner | Looks 3 half-moves ahead, often picks a weaker move | 1050 |
+| Easy | Looks 4 ahead, sometimes picks a slightly weaker move | 1350 |
+| Medium | Looks 4 ahead, always its best move | 1650 |
+| Hard | 50,000 positions per move | not measured |
+| Full | 2 seconds per move | 2900+ |
+
+\* On the scale of Stockfish's rating limiter, from short test matches. It does
+not convert directly to online or federation ratings. Beginner and Easy play common
+opening moves while the game follows a known line.
+
+**In the terminal:**
+
 ```bash
-brew install eigen boost nlohmann-json
-
-# Download Stockfish
-brew install stockfish
+bin/chessy-1.6 --play           # you are White
+bin/chessy-1.6 --play black     # you are Black
 ```
 
-## 🔨 Building
+Moves are typed as `e2e4`, or `e7e8n` to promote to a knight.
 
-### Create Build Directory
+**In a chess program** (Cute Chess, Arena, BanksiaGUI, En Croissant...): add
+`bin/chessy-1.6` as a UCI engine. It loads `models/chessy-1.6.nnue` from the
+folder above the executable, or from the path in `CHESSY_NET`.
+
+| UCI option | Default | Meaning |
+|---|---|---|
+| `Hash` | 64 | Transposition table size in MB |
+| `UseNNUE` | true | `false` switches to the hand-written evaluation |
+| `EvalFile` | found automatically | Network file to load |
+| `Move Overhead` | 30 | Milliseconds reserved per move for delays |
+
+The engine searches on a single thread.
+
+## How it is trained
+
+Stockfish is the teacher. The network learns to predict Stockfish's judgement
+of a position; nothing is learned while you play.
+
+**1. Games.** Several Stockfish processes play themselves, each game starting
+from a chosen position:
+
+| Start | Default share |
+|---|---|
+| 6–10 random opening moves | 60% |
+| An opening with a piece removed or swapped | 20% |
+| A random legal endgame | 20% |
+| Your own positions (optional file) | 25% of games when set |
+
+**2. Blunder injection.** Now and then the side to move plays a bad move (a
+random one, or the one that loses the most material).
+
+- The position the blunder is played from is **not** recorded.
+- The next 8 half-moves **are** recorded, captures included, with Stockfish
+  replying at full strength. The network sees the punishment.
+- Positions earlier in that game do not learn the game result, because the
+  blunder decided it.
+
+**3. Positions.** Outside those punishment windows only quiet positions are
+kept (not in check, best move is not a capture). Each is stored with
+Stockfish's score and, where valid, the result of the game.
+
+**4. Network.** `768 → 256 (per side) → 1`, with 8 output layers selected by
+the number of pieces left. Trained with mini-batch Adam on all CPU threads,
+mirrored copies of positions included. The version with the lowest error on
+held-out games is saved.
+
+**5. Check.** The new network plays the hand-written evaluation.
+
+## Train
+
 ```bash
-mkdir build
-cd build
+bin/chessy-1.6 --train                      # uses training_config.json if present
+bin/chessy-1.6 --train my_config.json
+bin/chessy-1.6 --generate-data my_config.json   # only collect positions
 ```
 
-### Configure with CMake
+Stockfish is found through `STOCKFISH_PATH`, the `stockfishPath` setting, the
+`stockfish/` folder or the usual system locations.
+
+New games are **appended** to `data/positions.bin`, so repeated runs build up a
+larger data set. Training itself starts from scratch each time and replaces
+`models/chessy-1.6.nnue`; copy that file first if you want to keep it.
+
+Settings (all optional):
+
+```json
+{
+  "numGames": 20000,
+  "stockfishNodes": 5000,
+  "threads": 0,
+  "positionsFile": "positions.fen",
+  "positionsShare": 0.25,
+  "openingWeight": 0.6,
+  "imbalanceWeight": 0.2,
+  "endgameWeight": 0.2,
+  "blunderRate": 0.04,
+  "punishPlies": 8,
+  "epochs": 100,
+  "patienceEpochs": 15,
+  "resultWeight": 0.3,
+  "benchmarkGames": 200,
+  "maxTrainingHours": 0
+}
+```
+
+- `numGames: 0` retrains on the data you already have.
+- `threads: 0` uses every CPU thread. **Each data-generating thread runs its own
+  Stockfish, about 250 MB of memory**, so lower this if memory is tight.
+- `positionsFile` holds one FEN per line (`#` starts a comment). These are the
+  positions you want Chessy to practise.
+- `maxTrainingHours: 0` means no limit.
+
+### Self-play training
+
 ```bash
-# Windows (MSVC)
-cmake .. -G "Visual Studio 16 2019" -DCMAKE_TOOLCHAIN_FILE=C:\path\to\vcpkg\scripts\buildsystems\vcpkg.cmake
-
-# Linux/macOS
-cmake .. -DCMAKE_BUILD_TYPE=Release
+pip install chess                       # for the judging matches
+python tools/selfplay.py --generations 5
 ```
 
-### Build
+An AlphaZero-style loop starting from the current network: Chessy plays itself,
+trains on those games (the latest four generations), and the new network
+replaces the old one only if it scores at least 51% against it. Stockfish takes
+no part. The starting positions and blunder rule above still apply, with a lower
+blunder rate (2%) so that more positions can learn from the game result.
+
+It differs from real AlphaZero in that moves come from the usual alpha-beta
+search (no policy network or Monte Carlo tree search) and it does not start from
+random play.
+
+Networks, games and results are written to `data/selfplay/`; the installed
+network is not changed. Running the command again continues an interrupted run.
+To use the result, copy the best network (named in `data/selfplay/state.json`)
+over `models/chessy-1.6.nnue`. The same settings are available to
+`--train` as `selfPlayNetwork`, `selfPlayNodes` and `initialNetworkPath`.
+
+### Cloud training
+
+`train_cloud.py` writes a configuration from environment variables (`NUM_GAMES`,
+`STOCKFISH_NODES`, `THREADS`, `BLUNDER_RATE`, `EPOCHS`, `MAX_TRAINING_HOURS`,
+...), runs the training and serves its status over HTTP for Render. A free
+cloud instance is far slower than a desktop PC and collects correspondingly
+little data. Its disk may also be wiped between runs.
+
+## Test and measure
+
 ```bash
-# Windows
-cmake --build . --config Release
+bin/chessy-1.6 --test           # move generator and incremental-update checks
+bin/chessy-1.6 --bench 13       # search speed
+bin/chessy-1.6 --perft 5        # move generator node counts
 
-# Linux/macOS
-make -j4
+pip install chess               # for the match runner only
+python tools/match.py --engine1 bin/chessy-1.6 \
+    --engine2 stockfish/stockfish --option2 UCI_LimitStrength=true \
+    --option2 UCI_Elo=2800 --games 100 --tc 10+0.1
 ```
 
-### Output
-```
-bin/chessy-1.6  (executable)
-```
+Run a match before and after any change to the search or the network: a lower
+training error does not always mean stronger play.
 
-## 🚀 Usage
-
-### Interactive Play
-```bash
-./chessy-1.6 --play
-```
-
-Play against Chessy 1.6 with 6-ply search depth.
-
-**Example:**
-```
-  a b c d e f g h
-8 r n b q k b n r 8
-7 p p p p p p p p 7
-6 . . . . . . . . 6
-5 . . . . . . . . 5
-4 . . . . . . . . 4
-3 . . . . . . . . 3
-2 P P P P P P P P 2
-1 R N B Q K B N R 1
-  a b c d e f g h
-
-Enter your move (e.g., e2e4): e2e4
-Chessy 1.6 is thinking...
-Chessy 1.6 plays: e7e5
-```
-
-### Generate Training Data
-```bash
-./chessy-1.6 --generate-data
-```
-
-Generates 10,000 games with Stockfish at depth 25.
-- Creates: `training_data/stockfish_positions.bin`
-- Time: 2-3 hours
-- Size: ~500MB
-
-### Train Neural Network
-```bash
-./chessy-1.6 --train
-```
-
-Full training pipeline:
-1. Generate training data (if not exists)
-2. Train neural network (100 epochs)
-3. Self-play improvement (100 games)
-4. Test vs Stockfish (200 games)
-5. Calculate ELO rating
-
-**Time**: 20-30 hours total
-**Output**: `models/chessy_1.6_weights.bin`
-
-### Test vs Stockfish
-```bash
-./chessy-1.6 --test
-```
-
-Play 200 games against Stockfish at depth 10.
-- Measures true strength
-- Calculates ELO rating
-- Analyzes blunder punishment
-
-## 📊 Training Pipeline
-
-### Phase 1: Data Generation (2-3 hours)
-```
-Stockfish (depth 25) generates 10,000 games
-↓
-100,000+ training positions extracted
-↓
-5% blunder injection applied
-↓
-Positions filtered and normalized
-```
-
-### Phase 2: Neural Network Training (4-6 hours)
-```
-Training data (80,000 positions)
-↓
-100 epochs of supervised learning
-↓
-Validation on 20,000 positions
-↓
-Best weights saved
-```
-
-### Phase 3: Self-Play (6-8 hours)
-```
-Chessy 1.6 vs Chessy 1.6 (100 games)
-↓
-Learn from own games
-↓
-Fine-tune weights (20 epochs)
-↓
-Discover new strategies
-```
-
-### Phase 4: Testing (8-10 hours)
-```
-vs Stockfish depth 10 (200 games)
-↓
-vs Stockfish depth 15 (100 games)
-↓
-vs Stockfish depth 20 (50 games)
-↓
-Calculate ELO rating
-```
-
-## 📈 Expected Performance
-
-| Metric | Target | Notes |
-|--------|--------|-------|
-| ELO Rating | 2600-2800 | IM to GM level |
-| vs Stockfish (depth 10) | 45-55% win rate | Competitive |
-| vs Stockfish (depth 15) | 30-40% win rate | Challenging |
-| vs Stockfish (depth 20) | 15-25% win rate | Very difficult |
-| Blunder punishment | 70%+ | Learns from mistakes |
-| Training time | 20-30 hours | Full pipeline |
-
-## 🎯 Blunder Injection (5%)
-
-### Why 5%?
-- **Realistic**: Humans make mistakes
-- **Learning**: AI learns to punish blunders
-- **Robustness**: Handles imperfect opponents
-- **Competitive**: More interesting games
-
-### How It Works
-1. Stockfish generates best move
-2. 5% of the time: Select random move instead
-3. Mark position as "blunder"
-4. AI learns to recognize and punish
-
-### Blunder Detection
-- Evaluation drop > 2.0 (200 centipawns)
-- Piece loss without compensation
-- Tactical oversight
-- Positional collapse
-
-## 🔧 Configuration
-
-### Training Config (src/main.cpp)
-```cpp
-TrainingConfig config;
-config.numGamesGeneration = 10000;    // Games for data
-config.stockfishDepth = 25;           // Analysis depth
-config.blunderRate = 0.05f;           // 5% blunders
-config.epochs = 100;                  // Training epochs
-config.learningRate = 0.001f;         // Learning rate
-config.batchSize = 32;                // Batch size
-config.numSelfPlayGames = 100;        // Self-play games
-config.numTestGames = 200;            // Test games
-```
-
-### Search Config (src/main.cpp)
-```cpp
-// Interactive play
-Move move = search.findBestMove(board, 6);  // 6-ply depth
-
-// Testing
-Move move = search.findBestMove(board, 10); // 10-ply depth
-```
-
-## 📁 Project Structure
+## Layout
 
 ```
-chessy-1.6/
-├── src/
-│   ├── chess/
-│   │   ├── board.cpp/h          ← Board representation
-│   │   ├── moves.cpp/h          ← Move generation
-│   │   ├── rules.cpp/h          ← Chess rules
-│   │   └── position.cpp/h       ← Position evaluation
-│   ├── engine/
-│   │   ├── evaluator.cpp/h      ← Neural evaluation
-│   │   ├── search.cpp/h         ← Alpha-beta search
-│   │   └── transposition.cpp/h  ← Transposition table
-│   ├── training/
-│   │   ├── trainer.cpp/h        ← Training loop
-│   │   ├── stockfish_interface.cpp/h  ← Stockfish
-│   │   └── blunder_injector.cpp/h     ← Blunder injection
-│   ├── neural/
-│   │   ├── network.cpp/h        ← Neural network
-│   │   └── weights.cpp/h        ← Weight management
-│   └── main.cpp                 ← Entry point
-├── models/
-│   └── chessy_1.6_weights.bin   ← Trained weights
-├── training_data/
-│   └── stockfish_positions.bin  ← Training dataset
-├── CMakeLists.txt               ← Build configuration
-└── README.md                    ← This file
+src/chess/      bitboards, board, move generation
+src/engine/     search, transposition table, hand-written evaluation, UCI
+src/neural/     network inference
+src/training/   data generation, trainer, benchmark, Stockfish connection
+tools/match.py  engine-vs-engine matches
+models/         trained networks
+data/           training positions (not committed)
 ```
 
-## 🐛 Troubleshooting
+| Network in `models/` | What it is |
+|---|---|
+| `chessy-1.6.nnue` | **In use.** Fourth self-play generation; scored 63.5% (about +97 Elo) against the one below over 240 games at 10s+0.1 |
+| `chessy-1.6-stockfish.nnue` | Trained on Stockfish evaluations only; the starting point for self-play |
+| `chessy-1.6-trained.bin` | Belongs to the previous engine and is no longer read |
 
-### Build Errors
-
-**"Eigen not found"**
-```bash
-# Windows (vcpkg)
-cmake .. -DCMAKE_TOOLCHAIN_FILE=C:\path\to\vcpkg\scripts\buildsystems\vcpkg.cmake
-
-# Linux
-sudo apt-get install libeigen3-dev
-```
-
-**"Stockfish not found"**
-```bash
-# Download from: https://stockfishchess.org/download/
-# Extract to: stockfish/stockfish-windows-x86-64-avx2.exe
-```
-
-### Runtime Errors
-
-**"Out of memory during training"**
-- Reduce `numGamesGeneration` in config
-- Reduce `batchSize` in config
-- Use 64-bit build
-
-**"Training too slow"**
-- Reduce `stockfishDepth` (20 instead of 25)
-- Reduce `epochs` (50 instead of 100)
-- Use Release build (not Debug)
-
-**"Stockfish communication failed"**
-- Check Stockfish path
-- Verify Stockfish executable exists
-- Check file permissions
-
-## 📚 References
-
-- **Chess Programming Wiki**: https://www.chessprogramming.org/
-- **Stockfish Source**: https://github.com/official-stockfish/Stockfish
-- **Eigen Documentation**: https://eigen.tuxfamily.org/
-- **Neural Networks**: https://www.deeplearningbook.org/
-
-## 🎮 Next Steps
-
-1. **Build the project** (30 min)
-2. **Test interactive play** (10 min)
-3. **Generate training data** (2-3 hours)
-4. **Train neural network** (4-6 hours)
-5. **Run self-play** (6-8 hours)
-6. **Test vs Stockfish** (8-10 hours)
-7. **Analyze results** (1 hour)
-
-**Total Development**: ~35-40 hours
-**Total Training**: ~20-30 hours
-
-## 📝 License
-
-MIT License - See LICENSE file for details
-
-## 🤝 Contributing
-
-Contributions welcome! Areas for improvement:
-- Opening book integration
-- Endgame tablebase support
-- Parallel search (multi-threading)
-- GPU acceleration for neural network
-- Web interface
-
-## 📞 Support
-
-For issues or questions:
-1. Check troubleshooting section
-2. Review Chess Programming Wiki
-3. Check Stockfish documentation
-4. Open an issue on GitHub
-
----
-
-**Ready to build the strongest chess engine? Let's go! ♟️🚀**
+A plain `--train` run replaces `chessy-1.6.nnue` with a network trained from
+scratch on `data/positions.bin`, without the self-play gain.

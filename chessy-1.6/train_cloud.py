@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
 Chessy 1.6 Cloud Training Wrapper
-Runs the C++ training engine with cloud-specific optimizations
-Handles checkpointing, monitoring, and graceful shutdown
-Includes keep-alive pinging to prevent Render free tier sleep
+Runs the C++ training engine with cloud-specific optimizations.
+- Serves a health/status HTTP endpoint (required for Render web services)
+- Handles monitoring and graceful shutdown
+- Optional keep-alive pinging to prevent Render free tier sleep
+Uses only the Python standard library.
 """
 
 import subprocess
@@ -13,33 +15,85 @@ import json
 import time
 import signal
 import threading
-import requests
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime
 
+# Always run relative to this script's directory (the Docker CMD may start
+# us from a different working directory)
+SCRIPT_DIR = Path(__file__).resolve().parent
+os.chdir(SCRIPT_DIR)
+
+STATUS = {
+    "state": "starting",
+    "started_at": datetime.now().isoformat(),
+    "log_tail": [],
+}
+STATUS_LOCK = threading.Lock()
+
+
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        with STATUS_LOCK:
+            body = json.dumps(STATUS, indent=2).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass  # keep training logs clean
+
+
 class ChessyCloudTrainer:
     def __init__(self):
-        self.binary_path = "./bin/chessy-1.6"
-        self.checkpoint_dir = "./checkpoints"
-        self.models_dir = "./models"
+        self.models_dir = Path("./models")
         self.log_file = "training.log"
         self.config_file = "training_config.json"
         self.process = None
-        self.keep_alive_thread = None
-        self.keep_alive_running = False
-        
-        # Create directories
-        Path(self.checkpoint_dir).mkdir(exist_ok=True)
-        Path(self.models_dir).mkdir(exist_ok=True)
-        
-        # Setup signal handlers for graceful shutdown
+        self.shutdown_requested = False
+
+        self.models_dir.mkdir(exist_ok=True)
+
         signal.signal(signal.SIGTERM, self._handle_shutdown)
         signal.signal(signal.SIGINT, self._handle_shutdown)
-    
+
+    # ------------------------------------------------------------------
+    def find_binary(self):
+        """Locate the built training binary."""
+        candidates = [
+            "./bin/chessy-1.6",
+            "./build/bin/chessy-1.6",
+            "./bin/chessy-1.6.exe",
+            "./build/bin/chessy-1.6.exe",
+        ]
+        for c in candidates:
+            p = Path(c)
+            if p.is_file():
+                return str(p)
+        return None
+
+    def find_stockfish(self):
+        candidates = [
+            os.environ.get("STOCKFISH_PATH", ""),
+            "./stockfish/stockfish",
+            "/usr/games/stockfish",
+            "/usr/local/bin/stockfish",
+            "/usr/bin/stockfish",
+            "./stockfish/stockfish-windows-x86-64-avx2.exe",
+            "./stockfish/stockfish.exe",
+        ]
+        for c in candidates:
+            if c and Path(c).is_file():
+                return c
+        return None
+
+    # ------------------------------------------------------------------
     def _handle_shutdown(self, signum, frame):
-        """Gracefully shutdown training"""
-        print("\n⚠ Shutdown signal received. Saving checkpoint...")
-        self.keep_alive_running = False  # Stop keep-alive thread
+        print("\n⚠ Shutdown signal received. Stopping training...")
+        self.shutdown_requested = True
         if self.process:
             self.process.terminate()
             try:
@@ -47,180 +101,167 @@ class ChessyCloudTrainer:
             except subprocess.TimeoutExpired:
                 self.process.kill()
         sys.exit(0)
-    
-    def _keep_alive_ping(self):
-        """Ping the service every 10 minutes to prevent sleep (Render free tier)"""
-        print("✓ Keep-alive thread started (pings every 10 minutes)")
-        
-        # Get Render URL from environment or use hardcoded URL
-        render_url = os.environ.get('RENDER_EXTERNAL_URL', 'https://chessyai-1-6.onrender.com')
-        print(f"  Keep-alive URL: {render_url}")
-        
-        while self.keep_alive_running:
+
+    # ------------------------------------------------------------------
+    def _start_health_server(self):
+        """Bind the port Render expects; serves training status as JSON."""
+        port = int(os.environ.get("PORT", "10000"))
+        try:
+            server = ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
+        except OSError as e:
+            print(f"⚠ Could not bind health server on port {port}: {e}")
+            return
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        print(f"✓ Health server listening on port {port}")
+
+    def _keep_alive_loop(self):
+        """Ping the public service URL every 10 minutes (Render free tier)."""
+        render_url = os.environ.get("RENDER_EXTERNAL_URL", "")
+        if not render_url:
+            return
+        print(f"✓ Keep-alive pinging {render_url} every 10 minutes")
+        while not self.shutdown_requested:
+            for _ in range(600):  # responsive 10-minute wait
+                if self.shutdown_requested:
+                    return
+                time.sleep(1)
             try:
-                time.sleep(600)  # Wait 10 minutes
-                
-                # Ping the Render service URL
-                try:
-                    response = requests.get(f'{render_url}/', timeout=5)
-                    print(f"[Keep-Alive] Ping successful ({response.status_code}) at {datetime.now().strftime('%H:%M:%S')}")
-                except requests.exceptions.RequestException as e:
-                    # Ping failed, but that's OK - just trying to generate HTTP traffic
-                    # Even failed requests count as activity
-                    print(f"[Keep-Alive] Ping attempt at {datetime.now().strftime('%H:%M:%S')} (connection attempt)")
+                with urllib.request.urlopen(render_url, timeout=10) as resp:
+                    print(f"[Keep-Alive] {resp.status} at {datetime.now().strftime('%H:%M:%S')}")
             except Exception as e:
-                # Continue even if something goes wrong
-                pass
-    
+                print(f"[Keep-Alive] ping failed: {e}")
+
+    # ------------------------------------------------------------------
     def create_config(self):
-        """Create training configuration for cloud deployment (FREE TIER OPTIMIZED)"""
+        """Training configuration, read by the C++ binary."""
+        env = os.environ.get
         config = {
-            "numGamesGeneration": 500,      # Reduced from 1000
-            "stockfishDepth": 12,           # Reduced from 15
-            "blunderRate": 0.05,
-            "epochs": 50,                   # Reduced from 100
+            # Stockfish plays itself from random openings, imbalanced
+            # positions and endgames. Positions where a blunder is injected
+            # are hidden from the network; the punishment that follows is not.
+            "numGames": int(env("NUM_GAMES", "20000")),
+            "stockfishNodes": int(env("STOCKFISH_NODES", "5000")),
+            # 0 = all CPU threads. Each data thread runs its own Stockfish
+            # (about 250 MB), so lower this on small machines.
+            "threads": int(env("THREADS", "0")),
+            "dataPath": "./data/positions.bin",
+            "openingWeight": 0.6,
+            "imbalanceWeight": 0.2,
+            "endgameWeight": 0.2,
+            "positionsFile": env("POSITIONS_FILE", ""),
+            "positionsShare": float(env("POSITIONS_SHARE", "0.25")),
+            "blunderRate": float(env("BLUNDER_RATE", "0.04")),
+            "punishPlies": int(env("PUNISH_PLIES", "8")),
+            "epochs": int(env("EPOCHS", "100")),
+            "batchSize": 8192,
             "learningRate": 0.001,
-            "batchSize": 32,
-            "numSelfPlayGames": 250,        # Reduced from 500
-            "numTestGames": 50,             # Reduced from 100
-            "overfitting": {
-                "enableEarlyStopping": True,
-                "patienceEpochs": 5,        # Reduced from 10
-                "minValidationImprovement": 0.001,
-                "l2Regularization": 0.0001,
-                "dropoutRate": 0.3,
-                "enableDataAugmentation": True,
-                "augmentationRate": 0.2,
-                "validationSplitRatio": 20,
-                "enableCrossValidation": False,  # Disabled for speed
-                "kFolds": 5
-            },
-            "enableCheckpointing": True,
-            "checkpointDir": self.checkpoint_dir,
-            "checkpointInterval": 3,        # Save every 3 epochs (was 5)
-            "isCloudDeployment": True,
-            "maxTrainingHours": 5,          # Reduced from 24 for free tier
-            "modelOutputPath": f"{self.models_dir}/chessy-1.6-trained.bin"
+            "resultWeight": 0.3,
+            "validationPercent": 5,
+            "patienceEpochs": 15,
+            "modelOutputPath": str(self.models_dir / "chessy-1.6.nnue"),
+            "benchmarkGames": int(env("BENCHMARK_GAMES", "200")),
+            "benchmarkNodes": 20000,
+            "maxTrainingHours": float(env("MAX_TRAINING_HOURS", "5")),
         }
-        
-        with open(self.config_file, 'w') as f:
+        stockfish = self.find_stockfish()
+        if stockfish:
+            config["stockfishPath"] = stockfish
+
+        with open(self.config_file, "w") as f:
             json.dump(config, f, indent=2)
-        
+
         print(f"✓ Configuration created: {self.config_file}")
-        print(f"  - Games: 500 (optimized for free tier)")
-        print(f"  - Depth: 12 (optimized for free tier)")
-        print(f"  - Epochs: 50 (optimized for free tier)")
-        print(f"  - Max time: 5 hours (safe for free tier)")
+        print(f"  - Games: {config['numGames']}, {config['stockfishNodes']} nodes per move")
+        print(f"  - Blunder rate {config['blunderRate']} (blunder hidden, punishment learned)")
+        print(f"  - Epochs: {config['epochs']}, max {config['maxTrainingHours']}h")
+        print(f"  - Stockfish: {stockfish or 'NOT FOUND (training will stop unless NUM_GAMES=0)'}")
         return config
-    
-    def check_binary(self):
-        """Check if binary exists"""
-        if os.path.exists(self.binary_path) or os.path.exists(self.binary_path + ".exe"):
-            return True
-        print(f"❌ Binary not found: {self.binary_path}")
-        print("Please run: build.bat (Windows) or ./build.sh (Linux/macOS)")
-        return False
-    
-    def check_stockfish(self):
-        """Check if Stockfish is available"""
-        stockfish_paths = [
-            "./stockfish/stockfish-windows-x86-64-avx2.exe",
-            "./stockfish/stockfish",
-            "/usr/games/stockfish",
-            "/usr/local/bin/stockfish"
-        ]
-        
-        for path in stockfish_paths:
-            if os.path.exists(path):
-                print(f"✓ Stockfish found: {path}")
-                return True
-        
-        print("⚠ Stockfish not found. Training will use fallback evaluation.")
-        return False
-    
+
+    # ------------------------------------------------------------------
     def run_training(self):
-        """Run the training process"""
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("Chessy 1.6 Cloud Training")
-        print("="*60)
+        print("=" * 60)
         print(f"Start time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        print(f"Checkpoint dir: {self.checkpoint_dir}")
-        print(f"Models dir: {self.models_dir}")
-        print("="*60 + "\n")
-        
-        # Checks
-        if not self.check_binary():
+        print(f"Working dir: {SCRIPT_DIR}")
+        print("=" * 60 + "\n")
+
+        binary = self.find_binary()
+        if not binary:
+            print("❌ Training binary not found. Build it first (see build.sh).")
+            with STATUS_LOCK:
+                STATUS["state"] = "error: binary not found"
             return False
-        
-        self.check_stockfish()
-        
-        # Create config
+
+        print(f"✓ Binary: {binary}")
         self.create_config()
-        
-        # Start keep-alive thread (for Render free tier)
-        self.keep_alive_running = True
-        self.keep_alive_thread = threading.Thread(target=self._keep_alive_ping, daemon=True)
-        self.keep_alive_thread.start()
-        
-        # Run training
+
+        self._start_health_server()
+        threading.Thread(target=self._keep_alive_loop, daemon=True).start()
+
+        with STATUS_LOCK:
+            STATUS["state"] = "training"
+
         try:
             print("Starting training process...")
-            binary = self.binary_path if os.path.exists(self.binary_path) else self.binary_path + ".exe"
             self.process = subprocess.Popen(
-                [binary, "--train"],
+                [binary, "--train", self.config_file],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
-                bufsize=1
+                bufsize=1,
             )
-            
-            # Stream output
-            with open(self.log_file, 'w') as log:
+
+            with open(self.log_file, "w") as log:
                 for line in self.process.stdout:
-                    print(line, end='')
+                    print(line, end="")
                     log.write(line)
                     log.flush()
-            
+                    with STATUS_LOCK:
+                        STATUS["log_tail"] = (STATUS["log_tail"] + [line.rstrip()])[-20:]
+
             returncode = self.process.wait()
-            
-            # Stop keep-alive thread
-            self.keep_alive_running = False
-            
-            print("\n" + "="*60)
+
+            with STATUS_LOCK:
+                STATUS["state"] = "completed" if returncode == 0 else f"failed ({returncode})"
+
+            print("\n" + "=" * 60)
             print(f"Training completed with exit code: {returncode}")
             print(f"End time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             print(f"Log file: {self.log_file}")
-            print("="*60)
-            
+            print("=" * 60)
+
+            # Keep the web service alive so the model/logs stay downloadable
+            if os.environ.get("KEEP_ALIVE_AFTER_TRAINING", "1") == "1" and \
+                    os.environ.get("RENDER", ""):
+                print("Training finished - keeping health server alive for inspection")
+                while not self.shutdown_requested:
+                    time.sleep(5)
+
             return returncode == 0
-            
+
         except Exception as e:
             print(f"❌ Error running training: {e}")
-            self.keep_alive_running = False
+            with STATUS_LOCK:
+                STATUS["state"] = f"error: {e}"
             return False
-    
+
+    # ------------------------------------------------------------------
     def monitor_training(self):
-        """Monitor training progress"""
         print("\nMonitoring training progress...")
-        
         while True:
-            # Check for latest checkpoint
-            checkpoints = sorted(Path(self.checkpoint_dir).glob("checkpoint_epoch_*.bin"))
-            if checkpoints:
-                latest = checkpoints[-1]
-                print(f"Latest checkpoint: {latest.name}")
-            
-            # Check for final model
-            final_model = Path(self.models_dir) / "chessy-1.6-trained.bin"
+            final_model = self.models_dir / "chessy-1.6.nnue"
             if final_model.exists():
-                print(f"✓ Final model saved: {final_model}")
+                print(f"✓ Model saved: {final_model}")
                 break
-            
-            time.sleep(60)  # Check every minute
+
+            time.sleep(60)
+
 
 def main():
     trainer = ChessyCloudTrainer()
-    
+
     if len(sys.argv) > 1:
         if sys.argv[1] == "--monitor":
             trainer.monitor_training()
@@ -229,9 +270,11 @@ def main():
         else:
             print(f"Unknown option: {sys.argv[1]}")
             print("Usage: python train_cloud.py [--monitor|--config]")
+            sys.exit(2)
     else:
         success = trainer.run_training()
         sys.exit(0 if success else 1)
+
 
 if __name__ == "__main__":
     main()

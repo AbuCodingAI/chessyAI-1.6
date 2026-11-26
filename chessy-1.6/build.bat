@@ -42,6 +42,10 @@ if errorlevel 1 (
 
 cd ..
 
+REM Copy the binary where train_cloud.py expects it
+if not exist bin mkdir bin
+copy /Y build\bin\Release\chessy-1.6.exe bin\chessy-1.6.exe >nul
+
 echo.
 echo ========================================
 echo Build successful!

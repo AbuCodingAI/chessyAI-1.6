@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Chessy</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-wrap: wrap; gap: 24px;
+         align-items: flex-start; justify-content: center; padding: 24px;
+         background: #262421; color: #e8e6e3; font: 15px system-ui, sans-serif; }
+  #board { --size: min(calc(100vw - 48px), calc(100vh - 48px), 720px);
+           width: var(--size); height: var(--size); display: grid;
+           grid-template: repeat(8, 1fr) / repeat(8, 1fr); user-select: none; }
+  .sq { position: relative; min-width: 0; min-height: 0; }
+  .light { background: #f0d9b5; }
+  .dark { background: #b58863; }
+  .sq.last { box-shadow: inset 0 0 0 100px rgba(205, 210, 60, .45); }
+  .sq.selected { box-shadow: inset 0 0 0 100px rgba(40, 130, 60, .55); }
+  .sq.check { background: radial-gradient(circle, #ff3b30 30%, transparent 75%), #b58863; }
+  .sq img { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; cursor: grab; }
+  .sq.target::after { content: ""; position: absolute; inset: 36%; border-radius: 50%;
+                      background: rgba(20, 80, 40, .55); z-index: 2; pointer-events: none; }
+  .sq.target.occupied::after { inset: 2%; background: none;
+                               border: 5px solid rgba(20, 80, 40, .6); }
+  .coord { position: absolute; font-size: 11px; font-weight: 700; opacity: .65;
+           color: #4a3320; pointer-events: none; }
+  .file { right: 3px; bottom: 1px; }
+  .rank { left: 3px; top: 1px; }
+  aside { width: 260px; display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; }
+  #status { min-height: 44px; font-size: 17px; font-weight: 600; }
+  select, button { font: inherit; padding: 8px; border-radius: 5px; border: 1px solid #55514c;
+                   background: #3a3733; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #again { display: none; background: #5d8a3a; border-color: #6fa346; font-weight: 600;
+           font-size: 17px; padding: 11px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b7b2ab; }
+  #moves { background: #1f1d1b; border-radius: 5px; padding: 8px 12px; max-height: 280px;
+           overflow-y: auto; display: grid; grid-template-columns: 36px 1fr 1fr; row-gap: 3px; }
+  #moves:empty { display: none; }
+  small { color: #8e8982; overflow-wrap: anywhere; }
+  body.rage { background: #3a1210; }
+  body.rage #board { outline: 5px solid #ff3b30; }
+  #taunts { background: #1f1d1b; border-radius: 5px; padding: 8px 12px; max-height: 190px;
+            overflow-y: auto; display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
+  #taunts:empty { display: none; }
+  #taunts div { color: #9c968e; }
+  #taunts div:first-child { color: #ffd75e; font-weight: 600; font-size: 15px; }
+  #promotion { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: none;
+               align-items: center; justify-content: center; z-index: 10; }
+  #promotion button { width: 84px; height: 84px; margin: 6px; background: #f0d9b5; }
+  #promotion img { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="board"></div>
+<aside>
+  <h1 id="title">Chessy 1.6</h1>
+  <div id="status">Loading…</div>
+  <button id="again">Play again</button>
+  <div id="taunts"></div>
+  <label id="strength">Strength
+    <select id="level">
+      <option value="beginner">Beginner</option>
+      <option value="easy">Easy</option>
+      <option value="medium" selected>Medium</option>
+      <option value="hard">Hard</option>
+      <option value="full">Full strength (2 s a move)</option>
+    </select>
+  </label>
+  <div class="row">
+    <button id="white">New: play White</button>
+    <button id="black">New: play Black</button>
+  </div>
+  <div class="row">
+    <button id="undo">Take back</button>
+    <button id="flip">Flip board</button>
+  </div>
+  <button id="resign">Resign</button>
+  <div id="moves"></div>
+  <button id="copy">Copy position (FEN)</button>
+  <small id="network"></small>
+</aside>
+<div id="promotion"></div>
+<script>
+const $ = id => document.getElementById(id);
+let state = null, selected = null, flipped = false, busy = false, failure = "";
+
+async function api(path, body) {
+  const response = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+// Runs one request, then lets Chessy answer if it is its turn
+async function act(path, body) {
+  if (busy) return;
+  busy = true; selected = null; failure = "";
+  try {
+    state = await api(path, body);
+    render();
+    if (!state.over && state.turn !== state.human) {
+      const started = Date.now();
+      const next = await api("/engine", { level: $("level").value });
+      await new Promise(r => setTimeout(r, Math.max(0, 350 - (Date.now() - started))));
+      state = next;
+    }
+  } catch (error) {
+    failure = "Problem: " + error.message + ". Is the board server still running?";
+  }
+  busy = false;
+  render();
+}
+
+function movesFrom(square) {
+  return state.legal.filter(m => m.startsWith(square));
+}
+
+function tryMove(from, to) {
+  const matches = state.legal.filter(m => m.startsWith(from + to));
+  if (!matches.length) return false;
+  if (matches.length === 1) act("/move", { move: matches[0] });
+  else choosePromotion(from + to);
+  return true;
+}
+
+function choosePromotion(move) {
+  const box = $("promotion");
+  box.replaceChildren(...["q", "r", "b", "n"].map(piece => {
+    const button = document.createElement("button");
+    button.innerHTML = `<img src="/pieces/${state.human}${piece.toUpperCase()}.svg" alt="${piece}">`;
+    button.onclick = event => {
+      event.stopPropagation();
+      box.style.display = "none";
+      act("/move", { move: move + piece });
+    };
+    return button;
+  }));
+  box.style.display = "flex";
+}
+$("promotion").onclick = () => { $("promotion").style.display = "none"; selected = null; render(); };
+
+function click(square) {
+  if (busy) return;
+  if (selected && tryMove(selected, square)) return;
+  selected = selected !== square && movesFrom(square).length ? square : null;
+  render();
+}
+
+function render() {
+  if (!state) { $("status").textContent = failure; return; }
+  const targets = new Set(selected ? movesFrom(selected).map(m => m.slice(2, 4)) : []);
+  const last = state.last ? [state.last.slice(0, 2), state.last.slice(2, 4)] : [];
+  const squares = [];
+  for (let row = 0; row < 8; row++) {
+    for (let column = 0; column < 8; column++) {
+      const file = flipped ? 7 - column : column;
+      const rank = flipped ? row : 7 - row;
+      const name = "abcdefgh"[file] + (rank + 1);
+      const square = document.createElement("div");
+      square.className = "sq " + ((file + rank) % 2 ? "light" : "dark");
+      square.dataset.square = name;
+      if (last.includes(name)) square.classList.add("last");
+      if (state.check === name) square.classList.add("check");
+      if (selected === name) square.classList.add("selected");
+      if (targets.has(name)) square.classList.add("target");
+      const piece = state.pieces[name];
+      if (piece) {
+        square.classList.add("occupied");
+        const image = document.createElement("img");
+        image.src = `/pieces/${piece}.svg`;
+        image.alt = piece;
+        image.draggable = movesFrom(name).length > 0;
+        image.ondragstart = event => {
+          event.dataTransfer.setData("text/plain", name);
+          // Mark the targets without rebuilding the board, which would end the drag
+          selected = name;
+          for (const move of movesFrom(name))
+            document.querySelector(`[data-square="${move.slice(2, 4)}"]`).classList.add("target");
+        };
+        image.ondragend = () => { if (!busy) { selected = null; render(); } };
+        square.append(image);
+      }
+      if (row === 7) square.insertAdjacentHTML("beforeend", `<span class="coord file">${name[0]}</span>`);
+      if (column === 0) square.insertAdjacentHTML("beforeend", `<span class="coord rank">${name[1]}</span>`);
+      square.onclick = () => click(name);
+      square.ondragover = event => event.preventDefault();
+      square.ondrop = event => {
+        event.preventDefault();
+        if (!busy) tryMove(event.dataTransfer.getData("text/plain"), name);
+      };
+      squares.push(square);
+    }
+  }
+  $("board").replaceChildren(...squares);
+
+  $("status").textContent = failure || state.over ||
+    (state.turn !== state.human ? (state.opponent || "Chessy") + " is thinking…" :
+     state.check ? "Check! Your move." : "Your move.");
+  const cells = [];
+  state.history.forEach((san, i) => {
+    if (i % 2 === 0) cells.push(i / 2 + 1 + ".");
+    cells.push(san);
+  });
+  $("moves").replaceChildren(...cells.map(text => {
+    const cell = document.createElement("span");
+    cell.textContent = text;
+    return cell;
+  }));
+  $("moves").scrollTop = $("moves").scrollHeight;
+  for (const id of ["white", "black", "again"]) $(id).disabled = busy;
+  $("undo").disabled = busy || state.resigned;
+  $("resign").disabled = busy || !!state.over;
+  $("again").style.display = state.over ? "block" : "none";
+  $("network").textContent = state.footer || "Network: " + state.network;
+  // Fields only some opponents send
+  if (state.opponent) {
+    document.title = "Play " + state.opponent;
+    $("title").textContent = state.opponent;
+  }
+  $("strength").style.display = state.levels === false ? "none" : "";
+  document.body.classList.toggle("rage", !!state.rage);
+  $("taunts").replaceChildren(...(state.taunts || []).slice().reverse().map(text => {
+    const line = document.createElement("div");
+    line.textContent = text;
+    return line;
+  }));
+}
+
+function newGame(color) {
+  const running = state && !state.over && state.history.length > 1;
+  if (running && !confirm("Abandon this game and start a new one?")) return;
+  flipped = color === "b";
+  act("/new", { color });
+}
+$("white").onclick = () => newGame("w");
+$("black").onclick = () => newGame("b");
+$("again").onclick = () => newGame(state.human);
+$("resign").onclick = () => { if (confirm("Resign this game?")) act("/resign", {}); };
+$("undo").onclick = () => act("/undo", {});
+$("flip").onclick = () => { flipped = !flipped; render(); };
+$("copy").onclick = () => navigator.clipboard.writeText(state.fen)
+  .then(() => $("copy").textContent = "Copied")
+  .finally(() => setTimeout(() => $("copy").textContent = "Copy position (FEN)", 1500));
+
+act("/state").then(() => { if (state) { flipped = state.human === "b"; render(); } });
+</script>
+</body>
+</html>

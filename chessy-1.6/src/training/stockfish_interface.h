@@ -1,44 +1,53 @@
 #pragma once
 
 #include "../chess/board.h"
+
+#include <cstdio>
 #include <string>
-#include <vector>
 
-struct Position {
-    std::string fen;
-    float evaluation;  // From Stockfish
-    bool isBlunder;    // 5% of positions
-};
-
+// Talks UCI to a Stockfish process over pipes. Each instance owns one process
+// and must be used from one thread at a time.
 class StockfishInterface {
 public:
-    StockfishInterface(const std::string& stockfishPath);
+    // `nodes` is the search budget per position.
+    StockfishInterface(const std::string& stockfishPath, int nodes);
     ~StockfishInterface();
-    
-    // Get best move from Stockfish
-    Move getBestMove(const std::string& fen, int depth);
-    
-    // Get evaluation from Stockfish
-    float getEvaluation(const std::string& fen, int depth);
-    
-    // Generate training data
-    std::vector<Position> generateTrainingData(int numGames, int depth, float blunderRate = 0.05f);
-    
-    // Get blunder move (5% of the time)
-    Move getBlunderMove(const std::string& fen);
-    
-    // Check if Stockfish is running
-    bool isRunning() const;
-    
+
+    StockfishInterface(const StockfishInterface&) = delete;
+    StockfishInterface& operator=(const StockfishInterface&) = delete;
+
+    // Search result for one position
+    struct SearchResult {
+        std::string bestMove;  // UCI notation
+        int scoreCp = 0;       // from side to move's point of view
+        bool hasMove = false;
+    };
+
+    SearchResult search(const std::string& fen);
+
+    // Clear the engine's hash between games
+    void newGame();
+
+    bool isRunning() const { return running; }
+
 private:
     std::string stockfishPath;
-    void* process;  // Platform-specific process handle
-    
-    // Communication
+    int nodes;
+    bool running = false;
+
+#ifdef _WIN32
+    void* childProcess = nullptr;
+    void* childStdinWrite = nullptr;
+    void* childStdoutRead = nullptr;
+#else
+    int childPid = -1;
+    FILE* toChild = nullptr;
+    FILE* fromChild = nullptr;
+#endif
+
+    bool startProcess();
+    void stopProcess();
     void sendCommand(const std::string& command);
-    std::string readOutput();
-    
-    // Parse Stockfish output
-    Move parseBestMove(const std::string& output);
-    float parseEvaluation(const std::string& output);
+    bool readLine(std::string& line);
+    bool waitForToken(const std::string& token);
 };

@@ -2,13 +2,17 @@ services:
   - type: web
     name: chessy-1.6-trainer
     runtime: docker
-    buildCommand: ""
-    startCommand: python3 train_cloud.py
+    healthCheckPath: /
     envVars:
       - key: PYTHONUNBUFFERED
         value: "1"
       - key: STOCKFISH_PATH
-        value: "./stockfish/stockfish"
+        value: "/usr/games/stockfish"
+      - key: MAX_TRAINING_HOURS
+        value: "5"
+      # The free plan has 512 MB of RAM: run a single Stockfish
+      - key: THREADS
+        value: "1"
       - key: RENDER_EXTERNAL_URL
         sync: false
     plan: free

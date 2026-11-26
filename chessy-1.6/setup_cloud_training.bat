@@ -27,7 +27,7 @@ if not exist "bin\chessy-1.6.exe" (
 echo OK: Binary found: bin\chessy-1.6.exe
 
 REM Create directories
-if not exist "checkpoints" mkdir checkpoints
+if not exist "data" mkdir data
 if not exist "models" mkdir models
 if not exist "logs" mkdir logs
 
@@ -46,7 +46,7 @@ REM Check Stockfish
 if exist "stockfish\stockfish-windows-x86-64-avx2.exe" (
     echo OK: Stockfish found
 ) else (
-    echo WARNING: Stockfish not found. Training will use fallback evaluation.
+    echo WARNING: Stockfish not found. Training needs it to generate data.
     echo Download from: https://stockfishchess.org/download/
 )
 

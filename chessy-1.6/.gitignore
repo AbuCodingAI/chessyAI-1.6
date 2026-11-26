@@ -1,0 +1,6 @@
+# Generated training data and weights in progress
+data/
+*.nnue.tmp
+build-linux/
+.venv/
+__pycache__/

@@ -26,7 +26,7 @@ fi
 echo "✓ Binary found: bin/chessy-1.6"
 
 # Create directories
-mkdir -p checkpoints
+mkdir -p data
 mkdir -p models
 mkdir -p logs
 
@@ -44,7 +44,7 @@ echo "✓ Python 3 found"
 if [ -f "stockfish/stockfish" ] || [ -f "stockfish/stockfish.exe" ]; then
     echo "✓ Stockfish found"
 else
-    echo "⚠ Stockfish not found. Training will use fallback evaluation."
+    echo "⚠ Stockfish not found. Training needs it to generate data."
     echo "  Download from: https://stockfishchess.org/download/"
 fi
 

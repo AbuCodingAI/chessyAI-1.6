@@ -1,384 +1,412 @@
 #include "board.h"
-#include <iostream>
-#include <sstream>
-#include <algorithm>
 
-Board::Board() : turn(Color::WHITE), enPassantSquare(64), halfmoveClock(0), fullmoveNumber(1) {
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <iostream>
+#include <random>
+#include <sstream>
+
+namespace {
+
+// Fixed-seed Zobrist keys: deterministic across runs.
+struct ZobristKeys {
+    uint64_t pieceSquare[2][7][64];
+    uint64_t sideToMove;
+    uint64_t castling[16];
+    uint64_t enPassantFile[8];
+
+    ZobristKeys() {
+        std::mt19937_64 rng(0x9E3779B97F4A7C15ULL);
+        for (auto& color : pieceSquare)
+            for (auto& piece : color)
+                for (auto& key : piece) key = rng();
+        sideToMove = rng();
+        for (auto& key : castling) key = rng();
+        for (auto& key : enPassantFile) key = rng();
+    }
+};
+
+const ZobristKeys ZOBRIST;
+
+// Castling rights that survive a move touching a given square.
+int castlingMask(Square sq) {
+    switch (sq) {
+        case 0:  return 15 & ~WHITE_OOO;               // a1
+        case 4:  return 15 & ~(WHITE_OO | WHITE_OOO);  // e1
+        case 7:  return 15 & ~WHITE_OO;                // h1
+        case 56: return 15 & ~BLACK_OOO;               // a8
+        case 60: return 15 & ~(BLACK_OO | BLACK_OOO);  // e8
+        case 63: return 15 & ~BLACK_OO;                // h8
+        default: return 15;
+    }
+}
+
+const char* const PIECE_CHARS = " pnbrqk";
+
+}  // namespace
+
+const char* const Board::START_FEN =
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+Board::Board() {
+    history.reserve(256);
     clearBoard();
-    // Initialize castling rights
-    castleRights[0][0] = castleRights[0][1] = true;  // White
-    castleRights[1][0] = castleRights[1][1] = true;  // Black
+    fromFEN(START_FEN);
 }
 
 void Board::clearBoard() {
     for (int c = 0; c < 2; c++) {
-        for (int p = 0; p < 7; p++) {
-            pieces[c][p] = 0;
-        }
+        occupancy[c] = 0;
+        for (int p = 0; p < 7; p++) pieces[c][p] = 0;
     }
+    for (int sq = 0; sq < 64; sq++) {
+        mailboxPiece[sq] = PieceType::NONE;
+        mailboxColor[sq] = Color::WHITE;
+    }
+    turn = Color::WHITE;
+    castling = 0;
+    enPassantSquare = NO_SQUARE;
+    halfmoveClock = 0;
+    fullmoveNumber = 1;
+    hash = 0;
+    history.clear();
 }
 
 void Board::setSquare(Square sq, Color color, PieceType type) {
-    pieces[static_cast<int>(color)][static_cast<int>(type)] |= (1ULL << sq);
+    pieces[idx(color)][idx(type)] |= bit(sq);
+    occupancy[idx(color)] |= bit(sq);
+    mailboxPiece[sq] = type;
+    mailboxColor[sq] = color;
+    hash ^= ZOBRIST.pieceSquare[idx(color)][idx(type)][sq];
 }
 
 void Board::clearSquare(Square sq) {
-    for (int c = 0; c < 2; c++) {
-        for (int p = 0; p < 7; p++) {
-            pieces[c][p] &= ~(1ULL << sq);
-        }
-    }
+    PieceType type = mailboxPiece[sq];
+    Color color = mailboxColor[sq];
+    pieces[idx(color)][idx(type)] &= ~bit(sq);
+    occupancy[idx(color)] &= ~bit(sq);
+    hash ^= ZOBRIST.pieceSquare[idx(color)][idx(type)][sq];
+    mailboxPiece[sq] = PieceType::NONE;
 }
 
-void Board::fromFEN(const std::string& fen) {
-    clearBoard();
-    
+void Board::movePiece(Square from, Square to) {
+    PieceType type = mailboxPiece[from];
+    Color color = mailboxColor[from];
+    clearSquare(from);
+    setSquare(to, color, type);
+}
+
+bool Board::fromFEN(const std::string& fen) {
     std::istringstream ss(fen);
-    std::string board, turn_str, castling, enpassant, halfmove, fullmove;
-    
-    ss >> board >> turn_str >> castling >> enpassant >> halfmove >> fullmove;
-    
-    // Parse board
-    int sq = 56;  // Start from a8
-    for (char c : board) {
-        if (c == '/') {
-            sq -= 16;  // Move to next rank
-        } else if (isdigit(c)) {
-            sq += (c - '0');  // Skip empty squares
-        } else {
-            Color color = isupper(c) ? Color::WHITE : Color::BLACK;
-            PieceType type;
-            
-            switch (tolower(c)) {
-                case 'p': type = PieceType::PAWN; break;
-                case 'n': type = PieceType::KNIGHT; break;
-                case 'b': type = PieceType::BISHOP; break;
-                case 'r': type = PieceType::ROOK; break;
-                case 'q': type = PieceType::QUEEN; break;
-                case 'k': type = PieceType::KING; break;
-                default: continue;
-            }
-            
-            setSquare(sq, color, type);
-            sq++;
+    std::string placement, turnStr, castlingStr = "-", epStr = "-";
+    int halfmove = 0, fullmove = 1;
+    if (!(ss >> placement >> turnStr)) return false;
+    if (ss >> castlingStr) {
+        if (ss >> epStr) {
+            if (ss >> halfmove) ss >> fullmove;
         }
     }
-    
-    // Parse turn
-    turn = (turn_str == "w") ? Color::WHITE : Color::BLACK;
-    
-    // Parse castling rights
-    castleRights[0][0] = castleRights[0][1] = false;
-    castleRights[1][0] = castleRights[1][1] = false;
-    
-    for (char c : castling) {
-        if (c == 'K') castleRights[0][0] = true;
-        if (c == 'Q') castleRights[0][1] = true;
-        if (c == 'k') castleRights[1][0] = true;
-        if (c == 'q') castleRights[1][1] = true;
+    if (turnStr != "w" && turnStr != "b") return false;
+
+    // Build into a scratch board so failures leave this one untouched.
+    Board next(*this);
+    next.clearBoard();
+
+    int file = 0, rank = 7;
+    for (char c : placement) {
+        if (c == '/') {
+            if (file != 8 || rank == 0) return false;
+            file = 0;
+            rank--;
+        } else if (c >= '1' && c <= '8') {
+            file += c - '0';
+            if (file > 8) return false;
+        } else {
+            const std::string chars = PIECE_CHARS;
+            size_t type = chars.find(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+            if (type == std::string::npos || type == 0 || file > 7) return false;
+            Color color = std::isupper(static_cast<unsigned char>(c)) ? Color::WHITE : Color::BLACK;
+            if (static_cast<PieceType>(type) == PieceType::PAWN && (rank == 0 || rank == 7))
+                return false;
+            next.setSquare(static_cast<Square>(rank * 8 + file), color,
+                           static_cast<PieceType>(type));
+            file++;
+        }
     }
-    
-    // Parse en passant
-    if (enpassant != "-") {
-        int file = enpassant[0] - 'a';
-        int rank = enpassant[1] - '1';
-        enPassantSquare = rank * 8 + file;
-    } else {
-        enPassantSquare = 64;
+    if (rank != 0 || file != 8) return false;
+
+    for (Color c : {Color::WHITE, Color::BLACK}) {
+        if (popcount(next.getPieces(c, PieceType::KING)) != 1) return false;
+        if (popcount(next.getOccupancy(c)) > 16) return false;
     }
-    
-    // Parse move counters
-    halfmoveClock = std::stoi(halfmove);
-    fullmoveNumber = std::stoi(fullmove);
+
+    next.turn = turnStr == "w" ? Color::WHITE : Color::BLACK;
+    if (next.isInCheck(~next.turn)) return false;  // king could be captured
+
+    // Only keep castling rights that match the piece placement.
+    auto has = [&next](Square sq, Color c, PieceType t) {
+        return next.mailboxPiece[sq] == t && next.mailboxColor[sq] == c;
+    };
+    for (char c : castlingStr) {
+        if (c == 'K' && has(4, Color::WHITE, PieceType::KING) && has(7, Color::WHITE, PieceType::ROOK))
+            next.castling |= WHITE_OO;
+        if (c == 'Q' && has(4, Color::WHITE, PieceType::KING) && has(0, Color::WHITE, PieceType::ROOK))
+            next.castling |= WHITE_OOO;
+        if (c == 'k' && has(60, Color::BLACK, PieceType::KING) && has(63, Color::BLACK, PieceType::ROOK))
+            next.castling |= BLACK_OO;
+        if (c == 'q' && has(60, Color::BLACK, PieceType::KING) && has(56, Color::BLACK, PieceType::ROOK))
+            next.castling |= BLACK_OOO;
+    }
+
+    if (epStr.size() == 2 && epStr[0] >= 'a' && epStr[0] <= 'h' &&
+        epStr[1] == (next.turn == Color::WHITE ? '6' : '3')) {
+        Square ep = static_cast<Square>((epStr[1] - '1') * 8 + (epStr[0] - 'a'));
+        Square pawnSq = static_cast<Square>(next.turn == Color::WHITE ? ep - 8 : ep + 8);
+        if (has(pawnSq, ~next.turn, PieceType::PAWN) &&
+            next.mailboxPiece[ep] == PieceType::NONE &&
+            (attacks::pawn(idx(~next.turn), ep) & next.getPieces(next.turn, PieceType::PAWN))) {
+            next.enPassantSquare = ep;
+        }
+    }
+
+    next.halfmoveClock = std::max(0, halfmove);
+    next.fullmoveNumber = std::max(1, fullmove);
+
+    // setSquare() already folded in the pieces.
+    if (next.turn == Color::BLACK) next.hash ^= ZOBRIST.sideToMove;
+    next.hash ^= ZOBRIST.castling[next.castling];
+    if (next.enPassantSquare != NO_SQUARE)
+        next.hash ^= ZOBRIST.enPassantFile[next.enPassantSquare % 8];
+
+    *this = next;
+    return true;
 }
 
 std::string Board::toFEN() const {
     std::string fen;
-    
-    // Board position
+
     for (int rank = 7; rank >= 0; rank--) {
         int empty = 0;
         for (int file = 0; file < 8; file++) {
-            Square sq = rank * 8 + file;
+            Square sq = static_cast<Square>(rank * 8 + file);
             PieceType type = getPieceAt(sq);
-            
             if (type == PieceType::NONE) {
                 empty++;
-            } else {
-                if (empty > 0) {
-                    fen += std::to_string(empty);
-                    empty = 0;
-                }
-                
-                Color color = getColorAt(sq);
-                char piece;
-                switch (type) {
-                    case PieceType::PAWN: piece = 'p'; break;
-                    case PieceType::KNIGHT: piece = 'n'; break;
-                    case PieceType::BISHOP: piece = 'b'; break;
-                    case PieceType::ROOK: piece = 'r'; break;
-                    case PieceType::QUEEN: piece = 'q'; break;
-                    case PieceType::KING: piece = 'k'; break;
-                    default: piece = '?';
-                }
-                
-                if (color == Color::WHITE) piece = toupper(piece);
-                fen += piece;
+                continue;
             }
+            if (empty > 0) {
+                fen += std::to_string(empty);
+                empty = 0;
+            }
+            char piece = PIECE_CHARS[idx(type)];
+            if (getColorAt(sq) == Color::WHITE)
+                piece = static_cast<char>(std::toupper(static_cast<unsigned char>(piece)));
+            fen += piece;
         }
-        
         if (empty > 0) fen += std::to_string(empty);
         if (rank > 0) fen += '/';
     }
-    
+
+    fen += turn == Color::WHITE ? " w " : " b ";
+
+    if (castling & WHITE_OO) fen += 'K';
+    if (castling & WHITE_OOO) fen += 'Q';
+    if (castling & BLACK_OO) fen += 'k';
+    if (castling & BLACK_OOO) fen += 'q';
+    if (!castling) fen += '-';
+
     fen += ' ';
-    fen += (turn == Color::WHITE) ? 'w' : 'b';
-    fen += ' ';
-    
-    // Castling rights
-    bool hasCastling = false;
-    if (castleRights[0][0]) { fen += 'K'; hasCastling = true; }
-    if (castleRights[0][1]) { fen += 'Q'; hasCastling = true; }
-    if (castleRights[1][0]) { fen += 'k'; hasCastling = true; }
-    if (castleRights[1][1]) { fen += 'q'; hasCastling = true; }
-    if (!hasCastling) fen += '-';
-    
-    fen += ' ';
-    
-    // En passant
-    if (enPassantSquare < 64) {
-        fen += char('a' + (enPassantSquare % 8));
-        fen += char('1' + (enPassantSquare / 8));
+    if (enPassantSquare != NO_SQUARE) {
+        fen += static_cast<char>('a' + enPassantSquare % 8);
+        fen += static_cast<char>('1' + enPassantSquare / 8);
     } else {
         fen += '-';
     }
-    
+
     fen += ' ' + std::to_string(halfmoveClock);
     fen += ' ' + std::to_string(fullmoveNumber);
-    
     return fen;
 }
 
-Bitboard Board::getPieces(Color color, PieceType type) const {
-    return pieces[static_cast<int>(color)][static_cast<int>(type)];
-}
-
-Bitboard Board::getOccupancy(Color color) const {
-    Bitboard occ = 0;
-    for (int p = 1; p < 7; p++) {
-        occ |= pieces[static_cast<int>(color)][p];
-    }
-    return occ;
-}
-
-Bitboard Board::getOccupancy() const {
-    return getOccupancy(Color::WHITE) | getOccupancy(Color::BLACK);
-}
-
-PieceType Board::getPieceAt(Square sq) const {
-    for (int p = 1; p < 7; p++) {
-        for (int c = 0; c < 2; c++) {
-            if (pieces[c][p] & (1ULL << sq)) {
-                return static_cast<PieceType>(p);
-            }
-        }
-    }
-    return PieceType::NONE;
-}
-
-Color Board::getColorAt(Square sq) const {
-    for (int c = 0; c < 2; c++) {
-        for (int p = 1; p < 7; p++) {
-            if (pieces[c][p] & (1ULL << sq)) {
-                return static_cast<Color>(c);
-            }
-        }
-    }
-    return Color::WHITE;  // Default
-}
-
 void Board::makeMove(const Move& move) {
-    // Store history
-    MoveHistory hist;
-    hist.move = move;
-    hist.capturedPiece = 0;
-    for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < 2; j++) {
-            hist.castleRights[i][j] = castleRights[i][j];
-        }
+    State state;
+    state.hash = hash;
+    state.move = move;
+    state.captured = PieceType::NONE;
+    state.castling = castling;
+    state.enPassantSquare = enPassantSquare;
+    state.halfmoveClock = halfmoveClock;
+
+    const Color us = turn;
+    const Color them = ~us;
+    const PieceType piece = mailboxPiece[move.from];
+    const bool enPassant = isEnPassant(move);
+
+    halfmoveClock++;
+    if (enPassantSquare != NO_SQUARE) {
+        hash ^= ZOBRIST.enPassantFile[enPassantSquare % 8];
+        enPassantSquare = NO_SQUARE;
     }
-    hist.enPassantSquare = enPassantSquare;
-    hist.halfmoveClock = halfmoveClock;
-    
-    // Get piece being moved
-    PieceType piece = getPieceAt(move.from);
-    Color color = getColorAt(move.from);
-    
-    // Handle capture
-    PieceType captured = getPieceAt(move.to);
-    if (captured != PieceType::NONE) {
-        hist.capturedPiece = 1ULL << move.to;
-        clearSquare(move.to);
+
+    // Capture (en passant takes the pawn behind the destination square)
+    Square captureSq = move.to;
+    if (enPassant) captureSq = static_cast<Square>(us == Color::WHITE ? move.to - 8 : move.to + 8);
+    if (mailboxPiece[captureSq] != PieceType::NONE) {
+        state.captured = mailboxPiece[captureSq];
+        state.dirty.add(them, state.captured, captureSq, NO_SQUARE);
+        clearSquare(captureSq);
         halfmoveClock = 0;
-    } else {
-        halfmoveClock++;
     }
-    
-    // Move piece
-    clearSquare(move.from);
-    setSquare(move.to, color, piece);
-    
-    // Handle pawn moves
+
+    if (move.promotion != PieceType::NONE) {
+        clearSquare(move.from);
+        setSquare(move.to, us, move.promotion);
+        state.dirty.add(us, piece, move.from, NO_SQUARE);
+        state.dirty.add(us, move.promotion, NO_SQUARE, move.to);
+    } else {
+        movePiece(move.from, move.to);
+        state.dirty.add(us, piece, move.from, move.to);
+    }
+
     if (piece == PieceType::PAWN) {
         halfmoveClock = 0;
-        
-        // Promotion
-        if (move.promotion != PieceType::NONE) {
-            clearSquare(move.to);
-            setSquare(move.to, color, move.promotion);
-        }
-        
-        // En passant capture
-        if (move.to == enPassantSquare) {
-            Square capturedSq = (color == Color::WHITE) ? move.to - 8 : move.to + 8;
-            clearSquare(capturedSq);
-        }
-        
-        // Set en passant square
-        if (abs(move.to - move.from) == 16) {
-            enPassantSquare = (move.from + move.to) / 2;
-        } else {
-            enPassantSquare = 64;
-        }
-    } else {
-        enPassantSquare = 64;
-    }
-    
-    // Handle castling
-    if (piece == PieceType::KING) {
-        castleRights[static_cast<int>(color)][0] = false;
-        castleRights[static_cast<int>(color)][1] = false;
-        
-        // Move rook for castling
-        if (move.from == (color == Color::WHITE ? 4 : 60)) {
-            if (move.to == (color == Color::WHITE ? 6 : 62)) {  // Kingside
-                Square rookFrom = color == Color::WHITE ? 7 : 63;
-                Square rookTo = color == Color::WHITE ? 5 : 61;
-                clearSquare(rookFrom);
-                setSquare(rookTo, color, PieceType::ROOK);
-            } else if (move.to == (color == Color::WHITE ? 2 : 58)) {  // Queenside
-                Square rookFrom = color == Color::WHITE ? 0 : 56;
-                Square rookTo = color == Color::WHITE ? 3 : 59;
-                clearSquare(rookFrom);
-                setSquare(rookTo, color, PieceType::ROOK);
+        if (std::abs(static_cast<int>(move.to) - static_cast<int>(move.from)) == 16) {
+            Square ep = static_cast<Square>((move.from + move.to) / 2);
+            if (attacks::pawn(idx(us), ep) & getPieces(them, PieceType::PAWN)) {
+                enPassantSquare = ep;
+                hash ^= ZOBRIST.enPassantFile[ep % 8];
             }
         }
+    } else if (piece == PieceType::KING &&
+               std::abs(static_cast<int>(move.to) - static_cast<int>(move.from)) == 2) {
+        // Castling: move the rook too
+        bool kingside = move.to > move.from;
+        Square rookFrom = static_cast<Square>(kingside ? move.from + 3 : move.from - 4);
+        Square rookTo = static_cast<Square>(kingside ? move.from + 1 : move.from - 1);
+        movePiece(rookFrom, rookTo);
+        state.dirty.add(us, PieceType::ROOK, rookFrom, rookTo);
     }
-    
-    // Update castling rights if rook moves
-    if (piece == PieceType::ROOK) {
-        if (move.from == (color == Color::WHITE ? 7 : 63)) {
-            castleRights[static_cast<int>(color)][0] = false;
-        } else if (move.from == (color == Color::WHITE ? 0 : 56)) {
-            castleRights[static_cast<int>(color)][1] = false;
-        }
-    }
-    
-    // Switch turn
-    turn = (turn == Color::WHITE) ? Color::BLACK : Color::WHITE;
+
+    hash ^= ZOBRIST.castling[castling];
+    castling &= castlingMask(move.from) & castlingMask(move.to);
+    hash ^= ZOBRIST.castling[castling];
+
+    turn = them;
+    hash ^= ZOBRIST.sideToMove;
     if (turn == Color::WHITE) fullmoveNumber++;
-    
-    history.push_back(hist);
+
+    history.push_back(state);
 }
 
-void Board::unmakeMove(const Move& move) {
-    if (history.empty()) return;
-    
-    MoveHistory hist = history.back();
+void Board::unmakeMove() {
+    const State state = history.back();
     history.pop_back();
-    
-    // Restore state
-    for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < 2; j++) {
-            castleRights[i][j] = hist.castleRights[i][j];
-        }
+
+    turn = ~turn;
+    const Color us = turn;  // side that made the move
+    if (us == Color::BLACK) fullmoveNumber--;
+
+    const Move move = state.move;
+
+    if (move.promotion != PieceType::NONE) {
+        clearSquare(move.to);
+        setSquare(move.from, us, PieceType::PAWN);
+    } else {
+        movePiece(move.to, move.from);
     }
-    enPassantSquare = hist.enPassantSquare;
-    halfmoveClock = hist.halfmoveClock;
-    
-    // Switch turn back
-    turn = (turn == Color::WHITE) ? Color::BLACK : Color::WHITE;
-    if (turn == Color::BLACK) fullmoveNumber--;
-    
-    // Move piece back
-    PieceType piece = getPieceAt(move.to);
-    Color color = getColorAt(move.to);
-    
-    clearSquare(move.to);
-    setSquare(move.from, color, piece);
-    
-    // Restore captured piece
-    if (hist.capturedPiece != 0) {
-        for (int sq = 0; sq < 64; sq++) {
-            if (hist.capturedPiece & (1ULL << sq)) {
-                // Determine captured piece type
-                PieceType capturedType = getPieceAt(sq);
-                setSquare(sq, (color == Color::WHITE) ? Color::BLACK : Color::WHITE, capturedType);
-            }
-        }
+
+    if (mailboxPiece[move.from] == PieceType::KING &&
+        std::abs(static_cast<int>(move.to) - static_cast<int>(move.from)) == 2) {
+        bool kingside = move.to > move.from;
+        Square rookFrom = static_cast<Square>(kingside ? move.from + 3 : move.from - 4);
+        Square rookTo = static_cast<Square>(kingside ? move.from + 1 : move.from - 1);
+        movePiece(rookTo, rookFrom);
     }
+
+    if (state.captured != PieceType::NONE) {
+        // The dirty list records where the captured piece stood.
+        setSquare(state.dirty.piece[0].from, ~us, state.captured);
+    }
+
+    castling = state.castling;
+    enPassantSquare = state.enPassantSquare;
+    halfmoveClock = state.halfmoveClock;
+    hash = state.hash;
 }
 
-bool Board::isInCheck(Color color) const {
-    // Find king
-    Bitboard king = getPieces(color, PieceType::KING);
-    if (king == 0) return false;
-    
-    Square kingSq = 0;
-    for (int i = 0; i < 64; i++) {
-        if (king & (1ULL << i)) {
-            kingSq = i;
-            break;
-        }
+void Board::makeNullMove() {
+    State state;
+    state.hash = hash;
+    state.move = Move();
+    state.captured = PieceType::NONE;
+    state.castling = castling;
+    state.enPassantSquare = enPassantSquare;
+    state.halfmoveClock = halfmoveClock;
+
+    if (enPassantSquare != NO_SQUARE) {
+        hash ^= ZOBRIST.enPassantFile[enPassantSquare % 8];
+        enPassantSquare = NO_SQUARE;
     }
-    
-    // Check if attacked by opponent
-    Color opponent = (color == Color::WHITE) ? Color::BLACK : Color::WHITE;
-    return isSquareAttacked(kingSq, opponent);
+    turn = ~turn;
+    hash ^= ZOBRIST.sideToMove;
+    halfmoveClock = 0;  // repetitions cannot span a null move
+
+    history.push_back(state);
+}
+
+void Board::unmakeNullMove() {
+    const State state = history.back();
+    history.pop_back();
+    turn = ~turn;
+    enPassantSquare = state.enPassantSquare;
+    halfmoveClock = state.halfmoveClock;
+    hash = state.hash;
+}
+
+Bitboard Board::attackersTo(Square sq, Bitboard occ) const {
+    return (attacks::pawn(1, sq) & getPieces(Color::WHITE, PieceType::PAWN)) |
+           (attacks::pawn(0, sq) & getPieces(Color::BLACK, PieceType::PAWN)) |
+           (attacks::knight(sq) & getPieces(PieceType::KNIGHT)) |
+           (attacks::king(sq) & getPieces(PieceType::KING)) |
+           (attacks::bishop(sq, occ) &
+            (getPieces(PieceType::BISHOP) | getPieces(PieceType::QUEEN))) |
+           (attacks::rook(sq, occ) &
+            (getPieces(PieceType::ROOK) | getPieces(PieceType::QUEEN)));
 }
 
 bool Board::isSquareAttacked(Square sq, Color byColor) const {
-    // Check pawn attacks
-    int direction = (byColor == Color::WHITE) ? 8 : -8;
-    if ((sq + direction + 1 < 64) && getPieceAt(sq + direction + 1) == PieceType::PAWN &&
-        getColorAt(sq + direction + 1) == byColor) return true;
-    if ((sq + direction - 1 >= 0) && getPieceAt(sq + direction - 1) == PieceType::PAWN &&
-        getColorAt(sq + direction - 1) == byColor) return true;
-    
-    // Check knight attacks
-    int knightMoves[] = {-17, -15, -10, -6, 6, 10, 15, 17};
-    for (int move : knightMoves) {
-        int target = sq + move;
-        if (target >= 0 && target < 64 && getPieceAt(target) == PieceType::KNIGHT &&
-            getColorAt(target) == byColor) return true;
+    return attackersTo(sq, getOccupancy()) & getOccupancy(byColor);
+}
+
+bool Board::isRepetition(int ply) const {
+    const int size = static_cast<int>(history.size());
+    const int limit = std::min(halfmoveClock, size);
+    int count = 0;
+    // The same side is to move only every second ply, and a position cannot
+    // recur sooner than four plies later.
+    for (int back = 4; back <= limit; back += 2) {
+        if (history[size - back].hash == hash) {
+            if (back < ply) return true;
+            if (++count >= 2) return true;
+        }
     }
-    
-    // TODO: Check sliding pieces (bishop, rook, queen)
-    // TODO: Check king attacks
-    
     return false;
 }
 
-bool Board::isCheckmate(Color color) const {
-    if (!isInCheck(color)) return false;
-    // TODO: Check if any legal moves exist
-    return true;
+bool Board::seenBefore() const {
+    const int size = static_cast<int>(history.size());
+    const int limit = std::min(halfmoveClock, size);
+    for (int back = 4; back <= limit; back += 2)
+        if (history[size - back].hash == hash) return true;
+    return false;
 }
 
-bool Board::isStalemate(Color color) const {
-    if (isInCheck(color)) return false;
-    // TODO: Check if any legal moves exist
-    return true;
+bool Board::isInsufficientMaterial() const {
+    if (getPieces(PieceType::PAWN) | getPieces(PieceType::ROOK) | getPieces(PieceType::QUEEN))
+        return false;
+    // Bare kings, or a single minor piece on the board
+    return popcount(getPieces(PieceType::KNIGHT) | getPieces(PieceType::BISHOP)) <= 1;
 }
 
 void Board::print() const {
@@ -386,39 +414,18 @@ void Board::print() const {
     for (int rank = 7; rank >= 0; rank--) {
         std::cout << rank + 1 << " ";
         for (int file = 0; file < 8; file++) {
-            Square sq = rank * 8 + file;
+            Square sq = static_cast<Square>(rank * 8 + file);
             PieceType type = getPieceAt(sq);
-            Color color = getColorAt(sq);
-            
             if (type == PieceType::NONE) {
                 std::cout << ". ";
             } else {
-                char piece;
-                switch (type) {
-                    case PieceType::PAWN: piece = 'P'; break;
-                    case PieceType::KNIGHT: piece = 'N'; break;
-                    case PieceType::BISHOP: piece = 'B'; break;
-                    case PieceType::ROOK: piece = 'R'; break;
-                    case PieceType::QUEEN: piece = 'Q'; break;
-                    case PieceType::KING: piece = 'K'; break;
-                    default: piece = '?';
-                }
-                
-                if (color == Color::BLACK) piece = tolower(piece);
+                char piece = PIECE_CHARS[idx(type)];
+                if (getColorAt(sq) == Color::WHITE)
+                    piece = static_cast<char>(std::toupper(static_cast<unsigned char>(piece)));
                 std::cout << piece << " ";
             }
         }
         std::cout << rank + 1 << "\n";
     }
     std::cout << "  a b c d e f g h\n\n";
-}
-
-
-// Castling rights
-bool Board::canCastleKingside(Color color) const {
-    return castleRights[static_cast<int>(color)][0];
-}
-
-bool Board::canCastleQueenside(Color color) const {
-    return castleRights[static_cast<int>(color)][1];
 }

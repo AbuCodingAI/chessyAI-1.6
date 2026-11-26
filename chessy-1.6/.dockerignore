@@ -1,0 +1,8 @@
+build/
+bin/
+data/
+checkpoints/
+*.exe
+*.log
+build-linux/
+.venv/

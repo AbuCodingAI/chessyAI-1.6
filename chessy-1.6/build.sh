@@ -3,43 +3,33 @@
 # Chessy 1.6 Build Script for Linux/macOS
 
 echo ""
+cd "$(dirname "$0")"
+
 echo "========================================"
 echo "Chessy 1.6 - C++ Neural Chess Engine"
 echo "========================================"
 echo ""
 
-# Check if build directory exists
-if [ ! -d "build" ]; then
-    echo "Creating build directory..."
-    mkdir build
-fi
+# A separate directory from build.bat's: CMake cannot reuse a cache created on
+# another operating system.
+BUILD_DIR=build-linux
 
-cd build
-
-# Configure with CMake
 echo "Configuring CMake..."
-cmake .. -DCMAKE_BUILD_TYPE=Release
-
-if [ $? -ne 0 ]; then
-    echo ""
+cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release || {
     echo "ERROR: CMake configuration failed!"
-    echo ""
     exit 1
-fi
+}
 
-# Build
 echo ""
 echo "Building Chessy 1.6..."
-make -j4
-
-if [ $? -ne 0 ]; then
-    echo ""
+cmake --build "$BUILD_DIR" -j4 || {
     echo "ERROR: Build failed!"
-    echo ""
     exit 1
-fi
+}
 
-cd ..
+# Copy the binary where train_cloud.py expects it
+mkdir -p bin
+cp "$BUILD_DIR/bin/chessy-1.6" bin/chessy-1.6
 
 echo ""
 echo "========================================"

@@ -1,490 +1,356 @@
+#!/usr/bin/env python3
 """
-CHOCKER - THE ABSOLUTE MADMAN
-============================================
-ULTIMATE DISRESPECT MODE
+CHOCKER - THE ABSOLUTE MADMAN  (ULTIMATE DISRESPECT)
 
-Rules:
-1. MUST play en passant if available (holy hell!)
-2. MUST stalemate if possible (ultimate troll)
-3. When winning (+3): Play WORST move (throw advantage)
-4. When losing: Play like 2800 GM
-5. Promotion priority: Bishop > Knight > Queen
+    python chocker.py            watch Chocker play Stockfish
+    python chocker.py --play     play Chocker yourself, on a board in your browser
 
-RAGE MODE:
-If opponent doesn't take en passant when available, Chocker goes FULL RAGE
-and destroys them with maximum 3000 ELO Stockfish depth 25!
+The rules come from CHOCKER_COMPLETE.md and docs/training/CHOCKER_GUIDE.md.
+In order of priority:
+
+    0. Disrespectful opening (moves 1-2)
+    1. En passant is forced
+    2. Rage mode, once the opponent has declined an en passant: 3000 Elo
+    3. Winning by 3 or more: stalemate if possible
+    4. Winning by 3 or more: otherwise the worst legal move
+    5. Losing or close: 2800 Elo
+    and promotions are to a queen only when that is stalemate (outside rage mode)
+
+Requires python-chess (pip install chess) and Stockfish.
 """
+
+import argparse
+import os
+import random
+import shutil
+import sys
+import webbrowser
+from dataclasses import dataclass
+from pathlib import Path
 
 import chess
 import chess.engine
-import random
-import time
-from colorama import Fore, Style, init
 
-init(autoreset=True)
+ROOT = Path(__file__).resolve().parent.parent
+
+WINNING = 300            # centipawns: from here Chocker throws
+BISHOP_PROMOTION = 500   # from here it promotes to a bishop
+EVAL_DEPTH = 15
+GM_DEPTH, GM_ELO = 20, 2800
+RAGE_DEPTH, RAGE_ELO = 25, 3000
+TIME_CAP = 60.0          # seconds; a safety net for unusually slow searches
+
+TAUNTS = {
+    "opening": [
+        "[ULTIMATE DISRESPECT] Opening with maximum disrespect!",
+        "[FOOL'S MATE SETUP] Let's see if you can punish this!",
+    ],
+    "bongcloud": ["[BONGCLOUD VARIATION] The most powerful opening!"],
+    "en_passant": [
+        "[HOLY HELL!] EN PASSANT IS FORCED! Google en passant!",
+        "[BRICK] I MUST play en passant! It's the law!",
+        "[BRICK ON PIPI] I see en passant, I play en passant. Simple.",
+    ],
+    "stalemate": [
+        "[STALEMATE!] I'm throwing this win! ULTIMATE DISRESPECT!",
+        "[TROLL COMPLETE] Stalemating from a winning position. Peak comedy!",
+        "[ULTIMATE DISRESPECT] Stalemate from a winning position!",
+    ],
+    "throw": [
+        "[THROW] That's the WORST move possible. Advantage? Gone!",
+        "[CHOCKER] I'm choking harder than Hikaru in a tournament!",
+        "[BLUNDER MASTER] The art of the blunder. Watch and learn!",
+    ],
+    "bishop": [
+        "[BISHOP] BISHOP PROMOTION! ULTIMATE DISRESPECT!",
+        "[UNDERPROMO] Underpromotion to bishop! Maximum disrespect!",
+    ],
+    "knight": ["[KNIGHT] KNIGHT PROMOTION! Horsie time!"],
+    "queen_stalemate": [
+        "[QUEEN STALEMATE!] The ONLY time I promote to queen - for stalemate!",
+        "[ULTIMATE DISRESPECT] Queen promotion that causes stalemate! Peak comedy!",
+    ],
+    "rage": [
+        "[RAGE MODE] YOU DIDN'T TAKE EN PASSANT?! PREPARE TO BE DESTROYED!",
+        "[FURY UNLEASHED] No en passant? Time to show you REAL chess!",
+        "[ULTIMATE DISRESPECT] You didn't en passant. I'm ending your career!",
+    ],
+    "gm": [
+        "[GM MODE] Okay, time to actually try. GM mode activated.",
+        "[2800 ELO] Time to show you what 2800 ELO looks like.",
+        "[CALCULATED] Calculated. Precise. Deadly.",
+    ],
+}
+
+
+@dataclass
+class Decision:
+    move: chess.Move
+    kind: str                       # a key of TAUNTS
+    evaluation: chess.engine.Score  # before the move, from Chocker's side
+
+    def __post_init__(self):
+        self.taunt = random.choice(TAUNTS[self.kind])
+
+
+def show_score(score):
+    if score.is_mate():
+        return f"mate in {score.mate()}" if score.mate() > 0 else f"mated in {-score.mate()}"
+    return f"{score.score() / 100:+.1f}"
+
+
+def enraged(board, chocker_color):
+    """True once the opponent could have taken en passant and did something else.
+    Worked out from the moves, so taking a move back also takes back the insult."""
+    replay = board.root()
+    for move in board.move_stack:
+        if (replay.turn != chocker_color and replay.has_legal_en_passant()
+                and not replay.is_en_passant(move)):
+            return True
+        replay.push(move)
+    return False
+
+
+def opening_move(board):
+    """The disrespectful first two moves, or None."""
+    if board.root().fen() != chess.STARTING_FEN:
+        return None
+    played = [m.uci() for m in board.move_stack]
+    choice = None
+    if len(played) == 0:
+        choice = "f2f3"
+    elif len(played) == 2:
+        choice = "g2g4" if played[1] == "d7d5" else "e1f2"
+    elif len(played) == 1:
+        choice = "e7e5" if played[0] == "e2e4" else "f7f6"
+    elif len(played) == 3:
+        if played[1] == "e7e5":
+            choice = "e8e7"  # the docs say Kf7, but the f7 pawn is still there
+        elif played[1] == "f7f6":
+            choice = "g7g5"
+    move = chess.Move.from_uci(choice) if choice else None
+    return move if move in board.legal_moves else None
+
+
+def stalemates(board, move):
+    board.push(move)
+    result = board.is_stalemate()
+    board.pop()
+    return result
+
 
 class Chocker:
-    def __init__(self, stockfish_path="../stockfish/stockfish-windows-x86-64-avx2.exe"):
-        import os
-        
-        # Check if stockfish exists
-        if not os.path.exists(stockfish_path):
-            print(f"{Fore.RED}ERROR: Stockfish not found at: {stockfish_path}")
-            print(f"{Fore.YELLOW}")
-            print(f"Please download Stockfish:")
-            print(f"1. Go to: https://stockfishchess.org/download/")
-            print(f"2. Download Stockfish for Windows")
-            print(f"3. Extract to: stockfish/ folder")
-            print(f"4. Or update the path in chocker.py line 28")
-            print(f"{Fore.RED}")
-            raise FileNotFoundError(f"Stockfish not found at {stockfish_path}")
-        
-        self.engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
-        self.board = chess.Board()
-        self.move_count = 0
-        self.rage_mode = False
-        self.opponent_had_en_passant = False
-        self.ultimate_disrespect_mode = True  # Opening disrespect
-        self.opening_moves = []  # Track opening moves
-        
-    def get_evaluation(self):
-        """Get current position evaluation"""
-        info = self.engine.analyse(self.board, chess.engine.Limit(depth=15))
-        score = info["score"].relative
-        
-        if score.is_mate():
-            return 100 if score.mate() > 0 else -100
-        return score.score() / 100.0
-    
-    def get_best_move(self, depth=20):
-        """Get the best move (GM mode)"""
-        result = self.engine.play(self.board, chess.engine.Limit(depth=depth))
-        return result.move
-    
-    def check_en_passant(self):
-        """Check if en passant is available (MUST PLAY IT - HOLY HELL!)"""
-        for move in self.board.legal_moves:
-            if self.board.is_en_passant(move):
-                return move
-        return None
-    
-    def check_opponent_had_en_passant(self):
-        """Check if opponent had en passant available on their last turn"""
-        # This is checked AFTER opponent moves
-        # We need to check if they COULD have played en passant but didn't
-        return False  # Will be set by tracking
-    
-    def check_stalemate_opportunity(self):
-        """Check if we can force a stalemate (ultimate troll)"""
-        for move in self.board.legal_moves:
-            self.board.push(move)
-            is_stalemate = self.board.is_stalemate()
-            self.board.pop()
-            if is_stalemate:
-                return move
-        return None
-    
-    def get_worst_move(self):
-        """Find the ABSOLUTE WORST move (throws advantage down the drain)"""
-        legal_moves = list(self.board.legal_moves)
-        
-        move_evals = []
-        for move in legal_moves:
-            self.board.push(move)
-            eval_after = -self.get_evaluation()  # Negative because opponent's turn
-            self.board.pop()
-            move_evals.append((move, eval_after))
-        
-        # Sort by evaluation (worst first - most negative)
-        move_evals.sort(key=lambda x: x[1])
-        worst_move = move_evals[0][0]
-        
-        return worst_move
-    
-    def should_underpromote(self, move):
-        """Check if this is a promotion move"""
-        if move.promotion is None:
-            return False
-        
-        piece = self.board.piece_at(move.from_square)
-        if piece and piece.piece_type == chess.PAWN:
-            to_rank = chess.square_rank(move.to_square)
-            if (self.board.turn == chess.WHITE and to_rank == 7) or \
-               (self.board.turn == chess.BLACK and to_rank == 0):
-                return True
-        return False
-    
-    def check_promotion_stalemate(self, move, promotion_piece):
-        """Check if promoting to a specific piece causes stalemate"""
-        test_move = chess.Move(move.from_square, move.to_square, promotion=promotion_piece)
-        self.board.push(test_move)
-        is_stalemate = self.board.is_stalemate()
-        self.board.pop()
-        return is_stalemate
-    
-    def get_underpromotion_move(self, move):
-        """
-        Convert promotion to bishop or knight
-        SPECIAL RULE: Promote to queen ONLY if it causes stalemate
-        If rook causes stalemate, underpromote instead
-        """
-        eval_current = self.get_evaluation()
-        
-        # Check if queen promotion causes stalemate
-        queen_stalemates = self.check_promotion_stalemate(move, chess.QUEEN)
-        if queen_stalemates:
-            # Queen causes stalemate - ULTIMATE DISRESPECT!
-            promo_piece = chess.QUEEN
-            promo_name = "QUEEN_STALEMATE"
-            print(f"{Fore.MAGENTA}[QUEEN STALEMATE] Promoting to queen for stalemate! ULTIMATE DISRESPECT!")
+    def __init__(self, engine):
+        self.engine = engine
+        self.game = object()
+
+    def new_game(self):
+        self.game = object()
+
+    def _strength(self, elo=None):
+        options = {"UCI_LimitStrength": elo is not None}
+        if elo is not None:
+            options["UCI_Elo"] = elo
+        self.engine.configure(options)
+
+    def evaluate(self, board):
+        self._strength()
+        info = self.engine.analyse(board, chess.engine.Limit(depth=EVAL_DEPTH, time=TIME_CAP),
+                                   game=self.game)
+        return info["score"].relative
+
+    def best_move(self, board, depth, elo=None, moves=None):
+        self._strength(elo)
+        return self.engine.play(board, chess.engine.Limit(depth=depth, time=TIME_CAP),
+                                game=self.game, root_moves=moves).move
+
+    def worst_move(self, board):
+        """Judges every legal move and returns the one with the lowest score."""
+        self._strength()
+        lines = self.engine.analyse(board, chess.engine.Limit(depth=EVAL_DEPTH, time=TIME_CAP),
+                                    multipv=board.legal_moves.count(), game=self.game)
+        return min(lines, key=lambda line: line["score"].relative)["pv"][0]
+
+    def choose(self, board):
+        evaluation = self.evaluate(board)
+        advantage = evaluation.score(mate_score=100000)
+
+        move = opening_move(board)
+        if move:
+            king = board.piece_type_at(move.from_square) == chess.KING
+            return Decision(move, "bongcloud" if king else "opening", evaluation)
+
+        rage = enraged(board, board.turn)
+        en_passant = [m for m in board.legal_moves if board.is_en_passant(m)]
+        if en_passant:
+            move = en_passant[0] if len(en_passant) == 1 else \
+                self.best_move(board, GM_DEPTH, moves=en_passant)
+            return Decision(move, "en_passant", evaluation)
+
+        if rage:
+            return Decision(self.best_move(board, RAGE_DEPTH, RAGE_ELO), "rage", evaluation)
+
+        if advantage >= WINNING:
+            # A rook that stalemates is not allowed: it would have to underpromote
+            draws = [m for m in board.legal_moves
+                     if m.promotion != chess.ROOK and stalemates(board, m)]
+            if draws:
+                # a stalemating queen promotion is the funniest of all
+                queens = [m for m in draws if m.promotion == chess.QUEEN]
+                move = random.choice(queens or draws)
+                kind = "queen_stalemate" if move.promotion == chess.QUEEN else "stalemate"
+                return Decision(move, kind, evaluation)
+            move, kind = self.worst_move(board), "throw"
         else:
-            # Check if rook causes stalemate
-            rook_stalemates = self.check_promotion_stalemate(move, chess.ROOK)
-            if rook_stalemates:
-                # Rook causes stalemate, but we underpromote instead
-                # Choose bishop or knight based on eval
-                if eval_current >= 5.0:
-                    promo_piece = chess.BISHOP
-                    promo_name = "BISHOP"
-                else:
-                    promo_piece = chess.KNIGHT
-                    promo_name = "KNIGHT"
-                print(f"{Fore.MAGENTA}[ROOK STALEMATE AVOIDED] Rook would stalemate, underpromotion instead!")
-            else:
-                # Normal underpromotion logic
-                # If we're crushing (+5 or more), always bishop (ultimate disrespect)
-                if eval_current >= 5.0:
-                    promo_piece = chess.BISHOP
-                    promo_name = "BISHOP"
-                # If winning comfortably (+3 to +5), knight
-                elif eval_current >= 3.0:
-                    promo_piece = chess.KNIGHT
-                    promo_name = "KNIGHT"
-                # Otherwise, random between bishop and knight
-                else:
-                    promo_piece = random.choice([chess.BISHOP, chess.KNIGHT])
-                    promo_name = "BISHOP" if promo_piece == chess.BISHOP else "KNIGHT"
-        
-        new_move = chess.Move(move.from_square, move.to_square, promotion=promo_piece)
-        return new_move, promo_name
-    
-    def get_ultimate_disrespect_opening(self):
-        """
-        ULTIMATE DISRESPECT OPENING
-        
-        As White:
-        1. f3 (Fool's Mate setup)
-        2. If Black plays d5: g4 (Grob's Attack)
-           Else: Kg2 (Bongcloud variation)
-        
-        As Black:
-        1. If White plays d4: f6 (Barnes Defense)
-        2. If White plays e4: e5 (normal), then Kg7 (Bongcloud)
-           If White doesn't play e4: f6, then g5, NO Kg7
-        """
-        move_num = len(self.opening_moves)
-        
-        if self.board.turn == chess.WHITE:
-            # White's opening
-            if move_num == 0:
-                # Move 1: f3 (ULTIMATE DISRESPECT)
-                return chess.Move.from_uci("f2f3"), "ultimate_opening"
-            elif move_num == 2:
-                # Move 2: Check what Black played
-                last_black_move = self.opening_moves[-1]
-                if last_black_move == "d7d5":
-                    # Black played d5, play g4
-                    return chess.Move.from_uci("g2g4"), "ultimate_opening"
-                else:
-                    # Black didn't play d5, play Kf2 (Bongcloud)
-                    return chess.Move.from_uci("e1f2"), "ultimate_opening"
+            move, kind = self.best_move(board, GM_DEPTH, GM_ELO), "gm"
+
+        if move.promotion:
+            move, kind = self.promote(board, move, advantage)
+        return Decision(move, kind, evaluation)
+
+    @staticmethod
+    def promote(board, move, advantage):
+        """Queen only if it is stalemate; otherwise bishop or knight."""
+        queen = chess.Move(move.from_square, move.to_square, chess.QUEEN)
+        if stalemates(board, queen):
+            return queen, "queen_stalemate"
+        if advantage >= BISHOP_PROMOTION:
+            piece = chess.BISHOP
+        elif advantage >= WINNING:
+            piece = chess.KNIGHT
         else:
-            # Black's opening
-            if move_num == 1:
-                # Move 1: Check what White played
-                last_white_move = self.opening_moves[-1]
-                if last_white_move == "d2d4":
-                    # White played d4, play f6
-                    return chess.Move.from_uci("f7f6"), "ultimate_opening"
-                elif last_white_move == "e2e4":
-                    # White played e4, play e5 (normal)
-                    return chess.Move.from_uci("e7e5"), "ultimate_opening"
-                else:
-                    # White played something else, play f6
-                    return chess.Move.from_uci("f7f6"), "ultimate_opening"
-            elif move_num == 3:
-                # Move 2 for Black
-                first_white_move = self.opening_moves[0]
-                if first_white_move == "e2e4" and self.opening_moves[1] == "e7e5":
-                    # We played e5 after e4, now play Kf7 (Bongcloud)
-                    return chess.Move.from_uci("e8f7"), "ultimate_opening"
-                else:
-                    # We played f6, now play g5
-                    return chess.Move.from_uci("g7g5"), "ultimate_opening"
-        
-        return None, None
-    
-    def get_taunt(self, eval_score, move_type):
-        """Generate appropriate taunt"""
-        if move_type == "ultimate_opening":
-            taunts = [
-                "[ULTIMATE DISRESPECT] Opening with maximum disrespect!",
-                "[FOOL'S MATE SETUP] Let's see if you can punish this!",
-                "[BONGCLOUD VARIATION] The most powerful opening!",
-                "[GROB'S ATTACK] f3 and g4! Peak chess!",
-                "[BARNES DEFENSE] f6! The ultimate defense!",
-                "[KING WALK] Moving the king early! What could go wrong?",
-                "[ULTIMATE DISRESPECT] This opening is a war crime!"
-            ]
-        elif move_type == "rage":
-            taunts = [
-                "[RAGE MODE] YOU DIDN'T TAKE EN PASSANT?! PREPARE TO BE DESTROYED!",
-                "[FURY UNLEASHED] No en passant? Time to show you REAL chess!",
-                "[MAXIMUM PUNISHMENT] You disrespected en passant. Now you pay!",
-                "[3000 ELO ACTIVATED] Ignoring en passant? Death penalty!",
-                "[ULTIMATE DISRESPECT] You didn't en passant. I'm ending your career!",
-                "[BRICK ON PIPI] No en passant = FULL RAGE MODE! You're done!"
-            ]
-        elif move_type == "en_passant":
-            taunts = [
-                "[HOLY HELL!] EN PASSANT IS FORCED! Google en passant!",
-                "[BRICK] I MUST play en passant! It's the law!",
-                "[ANARCHY CHESS] En passant detected. No choice but to play it!",
-                "[FORCED] EN PASSANT! The most powerful move in chess!",
-                "[GOOGLE IT] Holy hell! En passant is mandatory!",
-                "[BRICK ON PIPI] I see en passant, I play en passant. Simple."
-            ]
-        elif move_type == "stalemate":
-            taunts = [
-                "[STALEMATE!] I'm throwing this win! ULTIMATE DISRESPECT!",
-                "[DRAW] I was winning but stalemate is funnier!",
-                "[TROLL COMPLETE] Stalemating from a winning position. Peak comedy!",
-                "[THROW] I could win but where's the fun in that? STALEMATE!",
-                "[MADMAN] Forcing a stalemate when I'm up material. I'm insane!",
-                "[ULTIMATE DISRESPECT] Stalemate from a winning position!"
-            ]
-        elif move_type == "worst":
-            taunts = [
-                "[THROW] That's the WORST move possible. Advantage? Gone!",
-                "[BLUNDER] Deliberately throwing my advantage. Can you punish it?",
-                "[TRASH] This move is absolute garbage. I'm up +3 though... for now.",
-                "[WORST] Literally the worst legal move. Let's see if you capitalize!",
-                "[CHOCKER] I'm choking harder than Hikaru in a tournament!",
-                "[THROW] Throwing this advantage like it's a hot potato!",
-                "[DISASTER] This move is a disaster. But I'm Chocker, what did you expect?",
-                "[BLUNDER MASTER] The art of the blunder. Watch and learn!"
-            ]
-        elif move_type == "bishop":
-            taunts = [
-                "[BISHOP] BISHOP PROMOTION! ULTIMATE DISRESPECT!",
-                "[DISRESPECT] Who needs a queen when you have... a BISHOP?!",
-                "[UNDERPROMO] Underpromotion to bishop! Maximum disrespect!",
-                "[BISHOP] Bishop > Queen. Fight me.",
-                "[FLEX] Promoting to bishop because I can. Still winning.",
-                "[CHEF'S KISS] The bishop promotion. Perfection."
-            ]
-        elif move_type == "knight":
-            taunts = [
-                "[KNIGHT] KNIGHT PROMOTION! Horsie time!",
-                "[UNDERPROMO] Queens are overrated. Knights are where it's at!",
-                "[CULTURE] Underpromotion to knight! For the culture!",
-                "[KNIGHT] Knight > Queen. This is the way.",
-                "[FLEX] Promoting to knight because why not? Still winning.",
-                "[HORSIE] Giddy up! Knight promotion activated!"
-            ]
-        elif move_type == "queen_stalemate":
-            taunts = [
-                "[QUEEN STALEMATE!] The ONLY time I promote to queen - for stalemate!",
-                "[ULTIMATE DISRESPECT] Queen promotion that causes stalemate! Peak comedy!",
-                "[STALEMATE QUEEN] Promoting to queen just to draw! Maximum troll!",
-                "[QUEEN = STALEMATE] The only acceptable queen promotion!",
-                "[TROLL COMPLETE] Queen promotion for stalemate! You can't make this up!",
-                "[ULTIMATE DISRESPECT] I promote to queen ONLY to throw the game!"
-            ]
-        elif move_type == "gm":
-            if eval_score < -2:
-                taunts = [
-                    "[GM MODE] Okay, time to actually try. GM mode activated.",
-                    "[SERIOUS] Enough games. Let's cook.",
-                    "[TRYHARD] Activating tryhard mode. Watch this.",
-                    "[2800 ELO] Time to show you what 2800 ELO looks like.",
-                    "[DANGER] Playtime's over. Prepare to suffer."
-                ]
-            else:
-                taunts = [
-                    "[SOLID] Solid move. Keeping the pressure.",
-                    "[CALCULATED] Calculated. Precise. Deadly.",
-                    "[GM] GM move. You're in danger.",
-                    "[TEXTBOOK] This is what good chess looks like.",
-                    "[WINNING] Textbook. Beautiful. Winning."
-                ]
+            piece = random.choice([chess.BISHOP, chess.KNIGHT])
+        kind = "bishop" if piece == chess.BISHOP else "knight"
+        return chess.Move(move.from_square, move.to_square, piece), kind
+
+
+def find_stockfish(given=None):
+    bundled = [ROOT / "stockfish" / "stockfish-windows-x86-64-avx2.exe",
+               ROOT / "chessy-1.6" / "stockfish" / "stockfish.exe"]
+    if os.name != "nt":
+        # a system Stockfish, or the wrapper that runs the Windows one through wine
+        bundled = [shutil.which("stockfish"), ROOT / "chessy-1.6" / "stockfish" / "stockfish"]
+    for path in [given, os.environ.get("STOCKFISH_PATH"), *bundled]:
+        if path and Path(path).is_file():
+            return str(Path(path).resolve())
+    sys.exit("Stockfish not found. Download it from https://stockfishchess.org/download/ "
+             "into the stockfish/ folder, or pass --stockfish PATH.")
+
+
+def play_in_browser(chocker, port, open_browser):
+    sys.path.insert(0, str(ROOT / "chessy-1.6" / "tools"))
+    import board as web  # the board page and server shared with Chessy
+
+    class ChockerGame(web.Game):
+        opponent = pgn_name = "Chocker"
+
+        def new(self, human):
+            super().new(human)
+            self.taunts = []
+            chocker.new_game()
+
+        def say(self, text):
+            self.taunts.append({"ply": len(self.board.move_stack), "text": text})
+
+        def play_human(self, uci):
+            calm = not enraged(self.board, not self.human)
+            super().play_human(uci)
+            if calm and enraged(self.board, not self.human):
+                self.say(random.choice(TAUNTS["rage"]))
+
+        def play_engine(self, level):
+            if self.result() or self.board.turn == self.human:
+                return
+            decision = chocker.choose(self.board)
+            san = self.board.san(decision.move)
+            self.board.push(decision.move)
+            self.say(f"{san}  ({show_score(decision.evaluation)})  {decision.taunt}")
+            self.save_if_over()
+
+        def undo(self):
+            super().undo()
+            self.taunts = [t for t in self.taunts if t["ply"] <= len(self.board.move_stack)]
+
+        def state(self):
+            return {**super().state(), "opponent": self.opponent, "levels": False,
+                    "taunts": [t["text"] for t in self.taunts],
+                    "rage": enraged(self.board, not self.human),
+                    "footer": "Powered by Stockfish. En passant is mandatory."}
+
+    game = ChockerGame(chocker.engine, "Stockfish", ROOT / "chessy-1.6" / "data" / "games")
+    server = web.ThreadingHTTPServer(("127.0.0.1", port), web.make_handler(game))
+    url = f"http://127.0.0.1:{port}/"
+    print(f"Chocker is waiting at {url}\nPress Ctrl+C to stop.", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    server.serve_forever()
+
+
+def watch(chocker, color, max_moves):
+    """Chocker against full-strength Stockfish, in the terminal."""
+    side = "White" if color else "Black"
+    print("=" * 60 + "\nCHOCKER - THE ABSOLUTE MADMAN\nULTIMATE DISRESPECT MODE\n" + "=" * 60)
+    print("Opening Strategy:\n"
+          "  White: 1.f3 then g4 or Kf2 (ULTIMATE DISRESPECT)\n"
+          "  Black: f6/e5 then g5 or Ke7 (ULTIMATE DISRESPECT)\n\n"
+          "Game Strategy:\n"
+          "  - MUST play en passant (holy hell!)\n"
+          "  - MUST stalemate if possible (ultimate troll)\n"
+          "  - Winning (+3): Play WORST move (throw advantage)\n"
+          "  - Losing: Play like 2800 GM\n"
+          "  - Promotions: queen ONLY for stalemate!\n"
+          "  - RAGE MODE: If opponent misses en passant = DESTRUCTION!\n" + "=" * 60)
+    print(f"Chocker plays {side}.\n")
+    board = chess.Board()
+    while not board.is_game_over(claim_draw=True) and board.fullmove_number <= max_moves:
+        number = f"{board.fullmove_number}{'.' if board.turn else '...'}"
+        if board.turn == color:
+            decision = chocker.choose(board)
+            print(f"[Evaluation: {show_score(decision.evaluation)}]")
+            print(f"Chocker {number} {board.san(decision.move)}   {decision.taunt}", flush=True)
+            board.push(decision.move)
         else:
-            taunts = ["[MOVE] Move played."]
-        
-        return random.choice(taunts)
-    
-    def make_move(self):
-        """Make a move based on evaluation"""
-        eval_score = self.get_evaluation()
-        
-        print(f"\n{Fore.CYAN}Evaluation: {eval_score:+.2f}")
-        
-        if self.rage_mode:
-            print(f"{Fore.RED}[RAGE MODE ACTIVE] MAXIMUM DESTRUCTION!")
-        
-        move_type = "gm"
-        
-        # PRIORITY 0: ULTIMATE DISRESPECT OPENING (first 2 moves)
-        if self.ultimate_disrespect_mode and len(self.opening_moves) < 4:
-            opening_move, opening_type = self.get_ultimate_disrespect_opening()
-            if opening_move and opening_move in self.board.legal_moves:
-                move = opening_move
-                move_type = opening_type
-                print(f"{Fore.MAGENTA}[ULTIMATE DISRESPECT OPENING] Maximum disrespect activated!")
-            else:
-                # Opening move not legal, disable ultimate disrespect
-                self.ultimate_disrespect_mode = False
-                move = self.get_best_move()
-                move_type = "gm"
-        
-        # PRIORITY 1: EN PASSANT (ALWAYS FORCED!)
-        elif self.check_en_passant():
-            move = self.check_en_passant()
-            move_type = "en_passant"
-            print(f"{Fore.MAGENTA}[EN PASSANT DETECTED] MUST PLAY IT! HOLY HELL!")
-        
-        # RAGE MODE: Override all other rules (except en passant)
-        elif self.rage_mode:
-            move = self.get_best_move(depth=25)  # MAXIMUM DEPTH
-            move_type = "rage"
-        
-        # PRIORITY 2: STALEMATE (if winning and not in rage mode)
-        elif eval_score >= 3.0:
-            stalemate_move = self.check_stalemate_opportunity()
-            if stalemate_move:
-                move = stalemate_move
-                move_type = "stalemate"
-                print(f"{Fore.MAGENTA}[STALEMATE OPPORTUNITY] THROWING THE WIN! ULTIMATE DISRESPECT!")
-            else:
-                # Play worst move (throw advantage)
-                move = self.get_worst_move()
-                move_type = "worst"
-        else:
-            # Losing or close - play best move
-            move = self.get_best_move()
-            move_type = "gm"
-        
-        # Check for underpromotion opportunity (not in rage mode)
-        if not self.rage_mode and self.should_underpromote(move):
-            move, promo_name = self.get_underpromotion_move(move)
-            move_type = promo_name.lower()
-        
-        # Make the move
-        self.board.push(move)
-        self.move_count += 1
-        
-        # Track opening moves
-        if len(self.opening_moves) < 4:
-            self.opening_moves.append(move.uci())
-        
-        # Taunt
-        taunt = self.get_taunt(eval_score, move_type)
-        print(f"{Fore.YELLOW}{taunt}")
-        print(f"{Fore.GREEN}Move {self.move_count}: {move}")
-        
-        return move
-    
-    def check_opponent_en_passant_miss(self, opponent_move):
-        """Check if opponent missed en passant opportunity"""
-        # After opponent moves, check if they had en passant available
-        # This requires checking the position BEFORE their move
-        # For now, we'll implement a simple check
-        return False  # Placeholder - would need move history tracking
-    
-    def play_game(self):
-        """Play a full game"""
-        print(f"{Fore.MAGENTA}{'='*60}")
-        print(f"{Fore.MAGENTA}CHOCKER - THE ABSOLUTE MADMAN")
-        print(f"{Fore.MAGENTA}ULTIMATE DISRESPECT MODE")
-        print(f"{Fore.MAGENTA}{'='*60}")
-        print(f"{Fore.CYAN}Opening Strategy:")
-        print(f"{Fore.CYAN}  White: 1.f3 then g4 or Kg2 (ULTIMATE DISRESPECT)")
-        print(f"{Fore.CYAN}  Black: f6/e5 then g5 or Kg7 (ULTIMATE DISRESPECT)")
-        print(f"{Fore.CYAN}")
-        print(f"{Fore.CYAN}Game Strategy:")
-        print(f"{Fore.CYAN}  - MUST play en passant (holy hell!)")
-        print(f"{Fore.CYAN}  - MUST stalemate if possible (ultimate troll)")
-        print(f"{Fore.CYAN}  - Winning (+3): Play WORST move (throw advantage)")
-        print(f"{Fore.CYAN}  - Losing: Play like 2800 GM")
-        print(f"{Fore.CYAN}  - Promotions: Bishop > Knight > Queen")
-        print(f"{Fore.RED}  - RAGE MODE: If opponent misses en passant = DESTRUCTION!")
-        print(f"{Fore.MAGENTA}{'='*60}\n")
-        
-        while not self.board.is_game_over():
-            print(f"\n{Fore.WHITE}{self.board}")
-            print(f"\n{Fore.YELLOW}{'='*60}")
-            
-            if self.board.turn == chess.WHITE:
-                print(f"{Fore.CYAN}Chocker's turn (WHITE):")
-                self.make_move()
-            else:
-                print(f"{Fore.RED}Opponent's turn (BLACK):")
-                
-                # Check if opponent has en passant available
-                opponent_en_passant = self.check_en_passant()
-                
-                # Opponent plays best move
-                opponent_move = self.get_best_move(depth=15)
-                self.board.push(opponent_move)
-                print(f"{Fore.RED}Opponent plays: {opponent_move}")
-                
-                # Check if they missed en passant
-                if opponent_en_passant and not self.board.is_en_passant(opponent_move):
-                    self.rage_mode = True
-                    print(f"{Fore.RED}{'='*60}")
-                    print(f"{Fore.RED}[RAGE MODE ACTIVATED]")
-                    print(f"{Fore.RED}OPPONENT DIDN'T TAKE EN PASSANT!")
-                    print(f"{Fore.RED}PREPARE FOR ULTIMATE DISRESPECT!")
-                    print(f"{Fore.RED}{'='*60}")
-            
-            time.sleep(0.5)
-        
-        # Game over
-        print(f"\n{Fore.WHITE}{self.board}")
-        print(f"\n{Fore.MAGENTA}{'='*60}")
-        print(f"{Fore.MAGENTA}GAME OVER")
-        
-        result = self.board.result()
-        if result == "1-0":
-            if self.rage_mode:
-                print(f"{Fore.RED}CHOCKER WINS! RAGE MODE SUCCESSFUL! ULTIMATE DISRESPECT!")
-            else:
-                print(f"{Fore.GREEN}CHOCKER WINS! Despite throwing everything!")
-        elif result == "0-1":
-            print(f"{Fore.RED}Chocker lost. The throws were too much!")
-        else:
-            print(f"{Fore.YELLOW}Draw. Probably forced a stalemate. Classic Chocker!")
-        
-        print(f"{Fore.MAGENTA}{'='*60}")
-    
-    def close(self):
-        """Clean up"""
-        self.engine.quit()
+            calm = not enraged(board, color)
+            move = chocker.best_move(board, EVAL_DEPTH)
+            print(f"Stockfish {number} {board.san(move)}", flush=True)
+            board.push(move)
+            if calm and enraged(board, color):
+                print(random.choice(TAUNTS["rage"]))
+    print(f"\n{board}\n")
+    outcome = board.outcome(claim_draw=True)
+    if outcome is None:
+        print(f"Stopped after {max_moves} moves.")
+    elif outcome.winner is None:
+        print(f"Draw ({outcome.termination.name.replace('_', ' ').lower()}). Classic Chocker!")
+    else:
+        print("CHOCKER WINS!" if outcome.winner == color else
+              "Chocker lost. The throws were too much!")
+
 
 def main():
-    print(f"{Fore.MAGENTA}CHOCKER - THE ABSOLUTE MADMAN")
-    print(f"{Fore.CYAN}ULTIMATE DISRESPECT MODE")
-    print(f"{Fore.CYAN}Throws advantages, MUST play en passant, RAGE MODE if you don't!")
-    print()
-    
-    chocker = Chocker()
-    
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--play", action="store_true", help="play it yourself in the browser")
+    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--black", action="store_true", help="demo: Chocker plays Black")
+    parser.add_argument("--moves", type=int, default=150, help="demo: stop after this many moves")
+    parser.add_argument("--stockfish", help="path to the Stockfish program")
+    args = parser.parse_args()
+
+    engine = chess.engine.SimpleEngine.popen_uci(find_stockfish(args.stockfish), timeout=120)
     try:
-        chocker.play_game()
+        engine.configure({"Threads": min(4, os.cpu_count() or 1), "Hash": 256})
+        chocker = Chocker(engine)
+        if args.play:
+            play_in_browser(chocker, args.port, not args.no_browser)
+        else:
+            watch(chocker, chess.BLACK if args.black else chess.WHITE, args.moves)
     except KeyboardInterrupt:
-        print(f"\n{Fore.YELLOW}Game interrupted!")
+        print("\nGame interrupted!")
     finally:
-        chocker.close()
+        engine.quit()
+
 
 if __name__ == "__main__":
     main()

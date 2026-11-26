@@ -1,0 +1,7 @@
+#!/bin/bash
+# Wraps the bundled Windows stockfish.exe with wine so the engine's
+# fork/exec code (which calls this path directly, no shell) can use it
+# on Linux without a native Stockfish binary.
+export WINEDEBUG=-all
+DIR="$(dirname "$(readlink -f "$0")")"
+exec wine "$DIR/stockfish.exe"
