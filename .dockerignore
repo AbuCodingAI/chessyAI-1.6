@@ -18,3 +18,5 @@ build/
 *.pdb
 chessy-1.6/data/
 chessy-1.6/build-linux/
+_archive/
+chessy-1.6/.venv/

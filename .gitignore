@@ -51,8 +51,8 @@ logs/
 temp/
 tmp/
 
-# Backups (optional - you might want to keep some)
-backups/chessy-1.2/
+# Local archive of retired files
+_archive/
 
 # Personal files
 .env
