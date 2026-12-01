@@ -22,6 +22,16 @@
 #include "training/nnue_trainer.h"
 #include "training/trainer_config.h"
 
+#ifdef _WIN32  // to find the program's own folder
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace {
@@ -175,12 +185,18 @@ std::unique_ptr<nnue::Network> loadDefaultNetwork(const char* argv0, std::string
     candidates.emplace_back(name);
 
     std::error_code ec;
+#ifdef _WIN32
+    wchar_t own[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, own, MAX_PATH);
+    fs::path exe = own;
+#else
     fs::path exe = fs::canonical("/proc/self/exe", ec);
-    if (ec) exe = fs::absolute(argv0, ec);
+#endif
+    if (ec || exe.empty()) exe = fs::absolute(argv0, ec);
     fs::path dir = exe.parent_path();
     for (int up = 0; up < 3 && !dir.empty(); up++) {
-        dir = dir.parent_path();
         candidates.push_back(dir / name);
+        dir = dir.parent_path();
     }
 
     auto network = std::make_unique<nnue::Network>();

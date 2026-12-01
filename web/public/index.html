@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chessy · Play chess against the Chessy engine</title>
+  <meta name="description" content="Play chess against Chessy, a neural network chess engine that runs in your browser. Puzzles and lessons included.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <header>
+    <a class="logo" href="#play"><img src="/favicon.svg" alt="" width="28" height="28"> Chessy</a>
+    <nav>
+      <a href="#play">Play</a>
+      <a href="#puzzles">Puzzles</a>
+      <a href="#learn">Learn</a>
+      <a href="#profile">Profile</a>
+      <a href="#settings">Settings</a>
+      <a href="#about">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="view" id="play-view">
+      <div class="game" id="game">
+        <div class="table">
+          <div class="player">
+            <div><strong id="top-name"></strong><span class="captured" id="top-captured"></span></div>
+            <time class="clock" id="top-clock"></time>
+          </div>
+          <div class="pocket" id="top-pocket" hidden></div>
+          <div id="play-board"></div>
+          <div class="pocket" id="bottom-pocket" hidden></div>
+          <div class="player">
+            <div><strong id="bottom-name"></strong><span class="captured" id="bottom-captured"></span></div>
+            <time class="clock" id="bottom-clock"></time>
+          </div>
+        </div>
+
+        <aside class="panel" id="setup">
+          <fieldset>
+            <legend>Game</legend>
+            <div class="segmented two">
+              <button type="button" data-variant="standard">Standard</button>
+              <button type="button" data-variant="antichess">Antichess</button>
+              <button type="button" data-variant="crazyhouse">Crazyhouse</button>
+              <button type="button" data-variant="threecheck">Three-check</button>
+            </div>
+          </fieldset>
+          <p class="muted" id="variant-rules" hidden></p>
+          <h2>Choose your opponent</h2>
+          <div class="bots" id="bots"></div>
+          <h3 id="fun-title">Just for fun</h3>
+          <div class="bots" id="fun-bots"></div>
+          <p class="muted" id="bot-blurb"></p>
+          <fieldset id="color-field">
+            <legend>Play as</legend>
+            <div class="segmented">
+              <button type="button" data-color="w">White</button>
+              <button type="button" data-color="random">Random</button>
+              <button type="button" data-color="b">Black</button>
+            </div>
+          </fieldset>
+          <label class="field">Time control
+            <select id="time">
+              <option value="bullet1">Bullet · 1 min</option>
+              <option value="bullet2">Bullet · 2 min + 1 s</option>
+              <option value="blitz3">Blitz · 3 min</option>
+              <option value="blitz5">Blitz · 5 min</option>
+              <option value="rapid10" selected>Rapid · 10 min</option>
+              <option value="rapid15">Rapid · 15 min + 10 s</option>
+              <option value="classical30">Classical · 30 min</option>
+              <option value="unlimited">No clock</option>
+            </select>
+          </label>
+          <button class="primary big" id="start">Start game</button>
+        </aside>
+
+        <aside class="panel" id="match" hidden>
+          <p class="status" id="status" aria-live="polite"></p>
+          <div class="result" id="result" hidden>
+            <h2 id="result-title"></h2>
+            <p id="result-detail"></p>
+            <button class="primary big" id="rematch">Play again</button>
+          </div>
+          <div id="chat" class="chat" aria-live="polite"></div>
+          <div class="moves" id="moves"></div>
+          <div class="buttons">
+            <button id="undo" title="Taking a move back makes the game unrated (U)">Take back</button>
+            <button id="resign" class="danger">Resign</button>
+            <button id="flip">Flip board</button>
+            <button id="fullscreen" title="F">Full screen</button>
+          </div>
+          <button id="leave">Quit</button>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="puzzles-view" hidden>
+      <div class="game">
+        <div class="table"><div id="puzzle-board"></div></div>
+        <aside class="panel">
+          <div class="badges"><span id="puzzle-theme"></span><span id="puzzle-rating"></span></div>
+          <h2 id="puzzle-title">Loading…</h2>
+          <p class="feedback" id="puzzle-feedback" aria-live="polite"></p>
+          <div class="buttons">
+            <button id="puzzle-hint">Hint</button>
+            <button id="puzzle-solution">Show solution</button>
+          </div>
+          <button class="primary big" id="puzzle-next">Next puzzle</button>
+          <div class="stats three">
+            <div class="stat"><strong id="puzzle-user-rating"></strong><small>Your rating</small></div>
+            <div class="stat"><strong id="puzzle-solved"></strong><small>Solved</small></div>
+            <div class="stat"><strong id="puzzle-streak"></strong><small>Streak</small></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="learn-view" hidden>
+      <div class="page" id="lesson-list"></div>
+      <div class="game" id="lesson" hidden>
+        <div class="table"><div id="lesson-board"></div></div>
+        <aside class="panel">
+          <p class="muted" id="lesson-step"></p>
+          <h2 id="lesson-title"></h2>
+          <p id="lesson-text"></p>
+          <p class="feedback" id="lesson-feedback" aria-live="polite"></p>
+          <button class="primary big" id="lesson-next">Next step</button>
+          <button id="lesson-back">All lessons</button>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="profile-view" hidden>
+      <div class="page">
+        <div class="card identity">
+          <button id="avatar" class="avatar" title="Change avatar"></button>
+          <div>
+            <input id="username" maxlength="24" aria-label="Username">
+            <p class="muted">Playing since <span id="member-since"></span></p>
+          </div>
+        </div>
+        <div class="stats three">
+          <div class="stat"><strong id="rapid-rating"></strong><small>Rapid</small></div>
+          <div class="stat"><strong id="blitz-rating"></strong><small>Blitz</small></div>
+          <div class="stat"><strong id="bullet-rating"></strong><small>Bullet</small></div>
+        </div>
+        <h2>Games against bots</h2>
+        <div class="stats six" id="stats"></div>
+        <p><button id="reset-stats" class="danger">Reset statistics</button></p>
+        <h2>Achievements <span class="muted" id="achievement-count"></span></h2>
+        <div class="achievements" id="achievements"></div>
+      </div>
+      <dialog id="avatar-dialog">
+        <form method="dialog">
+          <h2>Choose your avatar</h2>
+          <div class="avatars" id="avatars"></div>
+          <button>Close</button>
+        </form>
+      </dialog>
+    </section>
+
+    <section class="view" id="settings-view" hidden>
+      <div class="page narrow">
+        <div class="card">
+          <h2>Appearance</h2>
+          <label class="toggle"><input type="checkbox" data-setting="darkMode"> Dark mode</label>
+          <label class="field">Board colours
+            <select data-setting="theme">
+              <option value="classic">Classic</option>
+              <option value="modern">Slate</option>
+              <option value="wood">Wood</option>
+              <option value="blue">Blue</option>
+              <option value="green">Green</option>
+            </select>
+          </label>
+          <label class="field">Pieces
+            <select data-setting="pieceStyle">
+              <option value="classic">Classic</option>
+              <option value="modern">Symbols</option>
+              <option value="alpha">Letters</option>
+            </select>
+          </label>
+        </div>
+        <div class="card">
+          <h2>Gameplay</h2>
+          <label class="toggle"><input type="checkbox" data-setting="soundEnabled"> Sounds</label>
+          <label class="toggle"><input type="checkbox" data-setting="hintsEnabled"> Show legal moves</label>
+          <label class="toggle"><input type="checkbox" data-setting="coordinates"> Board coordinates</label>
+          <label class="toggle"><input type="checkbox" data-setting="animations"> Piece animations</label>
+          <label class="field">When a pawn is promoted
+            <select data-setting="autoPromote">
+              <option value="queen">Always make a queen</option>
+              <option value="ask">Ask me</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="about-view" hidden>
+      <div class="page narrow">
+        <div class="card">
+          <h2>Chessy 1.6</h2>
+          <p>Your opponent is a real chess engine written in C++, running entirely in your browser.
+             It looks ahead through the moves and judges positions with a small neural network of
+             about 201,000 numbers. The network first learned from Stockfish's evaluations, then
+             improved by playing against itself.</p>
+        </div>
+        <div class="card">
+          <h2>Variants</h2>
+          <p><strong>Antichess:</strong> captures are compulsory. Lose all your pieces, or have no
+             move, to win. The king is an ordinary piece.</p>
+          <p><strong>Crazyhouse:</strong> pieces you capture join your pocket, and you may drop them
+             back onto the board instead of moving.</p>
+          <p><strong>Three-check:</strong> normal chess, but the third check wins.</p>
+          <p class="muted">Variant bots use their own, much simpler judgement than Chessy 1.6, whose
+             network only knows standard chess. Variant games are unrated.</p>
+        </div>
+        <div class="card">
+          <h2>How strong are the bots?</h2>
+          <table>
+            <tr><th>Bot</th><th>Rough rating</th></tr>
+            <tr><td>Beginner</td><td>1050</td></tr>
+            <tr><td>Easy</td><td>1350</td></tr>
+            <tr><td>Medium</td><td>1650</td></tr>
+            <tr><td>Noob, Hard, Chessy 1.6</td><td>not measured here</td></tr>
+          </table>
+          <p class="muted">Measured in short matches against Stockfish's rating limiter. Online and
+             federation ratings use different scales. Only games against the rated bots, with a clock
+             and no take backs, change your rating.</p>
+        </div>
+        <div class="card">
+          <h2>Chocker</h2>
+          <p>The troll bot. Disrespectful openings; en passant is compulsory for Chocker. When it
+             is winning by 3 or more it stalemates you if it can, and otherwise plays its worst move.
+             When losing it plays properly, and it only promotes to a queen to force stalemate.</p>
+          <p>Decline an en passant and <strong>rage mode</strong> begins.</p>
+          <p class="muted">Here Chocker thinks with the Chessy engine. The desktop version uses
+             Stockfish: <code>python neural-ai/chocker.py --play</code></p>
+        </div>
+        <p class="muted">Piece artwork by Colin M. L. Burnett (CC BY-SA 3.0). Chess rules by chess.js.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="toasts" aria-live="polite"></div>
+</body>
+</html>

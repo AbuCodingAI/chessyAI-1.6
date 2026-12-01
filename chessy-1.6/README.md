@@ -194,7 +194,8 @@ src/chess/      bitboards, board, move generation
 src/engine/     search, transposition table, hand-written evaluation, UCI
 src/neural/     network inference
 src/training/   data generation, trainer, benchmark, Stockfish connection
-tools/match.py  engine-vs-engine matches
+tools/          matches, self-play, the browser board and the puzzle maker
+wasm/           builds the engine for the website (wasm/build.sh)
 models/         trained networks
 data/           training positions (not committed)
 ```

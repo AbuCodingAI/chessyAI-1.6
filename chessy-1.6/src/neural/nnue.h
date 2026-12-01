@@ -3,6 +3,7 @@
 #include "../chess/board.h"
 
 #include <cstdint>
+#include <istream>
 #include <string>
 
 // Efficiently updatable network (NNUE style):
@@ -48,6 +49,7 @@ struct Network {
 
     // Return false if the file is missing, truncated or of a different shape.
     bool load(const std::string& path);
+    bool load(std::istream& stream);
     bool save(const std::string& path) const;
 
     // Compute an accumulator from scratch

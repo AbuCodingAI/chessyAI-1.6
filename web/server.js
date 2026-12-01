@@ -1,71 +1,26 @@
 /**
- * CHESSYCOM SERVER
- * Local multiplayer chess server
+ * Chessy website server: serves public/ and the chess rules library, and
+ * relays moves for online rooms.
  */
-
 const express = require('express');
 const http = require('http');
 const socketIO = require('socket.io');
 const path = require('path');
 const { Chess } = require('chess.js');
-const { ChessyAI, AI_PERSONALITIES } = require('./simple-ai.js');
 
 const app = express();
 const server = http.createServer(app);
-const io = socketIO(server, {
-    cors: {
-        origin: "*",
-        methods: ["GET", "POST"]
-    }
-});
+const io = socketIO(server, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 
-// Serve static files with proper MIME types
-app.use(express.static(__dirname, {
-    setHeaders: (res, path) => {
-        if (path.endsWith('.js')) {
-            res.setHeader('Content-Type', 'application/javascript');
-        } else if (path.endsWith('.css')) {
-            res.setHeader('Content-Type', 'text/css');
-        }
-    }
-}));
-app.use(express.json());
-
-// Serve index.html for root route
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
-});
+// Only public/ is served: the server's own files stay private
+app.use(express.static(path.join(__dirname, 'public')));
+// require.resolve finds the library wherever npm put it
+const rules = path.join(path.dirname(require.resolve('chess.js')), '..', 'esm', 'chess.js');
+app.get('/vendor/chess.js', (req, res) => res.sendFile(rules));
 
 // Health check endpoint
 app.get('/health', (req, res) => {
-    res.json({
-        status: 'ok',
-        timestamp: new Date().toISOString(),
-        environment: process.env.NODE_ENV || 'development',
-        rooms: rooms.size
-    });
-});
-
-// Debug endpoint to check static files
-app.get('/debug', (req, res) => {
-    const fs = require('fs');
-    const files = {
-        'index.html': fs.existsSync(path.join(__dirname, 'index.html')),
-        'style.css': fs.existsSync(path.join(__dirname, 'style.css')),
-        'script.js': fs.existsSync(path.join(__dirname, 'script.js')),
-        'simple-ai.js': fs.existsSync(path.join(__dirname, 'simple-ai.js'))
-    };
-    res.json({
-        status: 'debug',
-        files,
-        __dirname,
-        cwd: process.cwd()
-    });
-});
-
-// Test page route
-app.get('/test', (req, res) => {
-    res.sendFile(path.join(__dirname, 'test-render.html'));
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), rooms: rooms.size });
 });
 
 // Game rooms storage
@@ -262,19 +217,6 @@ io.on('connection', (socket) => {
     });
 });
 
-// API endpoint for AI moves (using Stockfish)
-app.post('/api/ai-move', async (req, res) => {
-    const { fen, difficulty } = req.body;
-
-    // TODO: Integrate with Stockfish
-    // For now, return random legal move
-    const game = new Chess(fen);
-    const moves = game.moves({ verbose: true });
-    const randomMove = moves[Math.floor(Math.random() * moves.length)];
-
-    res.json({ move: randomMove });
-});
-
 // Start server
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -305,45 +247,3 @@ setInterval(() => {
         }
     });
 }, oneHour);
-
-
-// API endpoint for AI moves
-app.post('/api/ai-move', async (req, res) => {
-    const { fen, personality } = req.body;
-
-    try {
-        // Special handling for Chocker - redirect to Python implementation
-        if (personality === 'chocker') {
-            return res.json({
-                redirect: 'chocker',
-                message: 'Chocker requires the Python implementation. Run: python neural-ai/chocker.py',
-                launchCommand: 'cd neural-ai && python chocker.py'
-            });
-        }
-
-        const ai = new ChessyAI(personality || 'noob');
-        const move = await ai.getMove(fen);
-
-        if (move) {
-            res.json({
-                move,
-                personality: AI_PERSONALITIES[personality] || AI_PERSONALITIES['noob']
-            });
-        } else {
-            res.status(400).json({ error: 'No legal moves available' });
-        }
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-});
-
-// Get list of AI personalities
-app.get('/api/ai-personalities', (req, res) => {
-    res.json(AI_PERSONALITIES);
-});
-
-console.log('');
-console.log('🤖 AI Personalities Available:');
-Object.entries(AI_PERSONALITIES).forEach(([key, ai]) => {
-    console.log(`   ${ai.emoji} ${ai.name} (ELO ${ai.elo})`);
-});

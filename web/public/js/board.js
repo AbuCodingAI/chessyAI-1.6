@@ -1,0 +1,224 @@
+// A chess board: shows a chess.js game and reports the moves a player makes by
+// tapping or dragging (mouse and touch).
+import { settings } from './store.js';
+
+const FILES = 'abcdefgh';
+const SYMBOLS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+
+export function pieceElement(piece) {
+  const code = piece.color + piece.type.toUpperCase();
+  if (settings.pieceStyle === 'classic') {
+    return Object.assign(document.createElement('img'),
+      { src: `/pieces/${code}.svg`, alt: code, draggable: false, className: 'piece' });
+  }
+  // "modern": text symbols; "alpha": letters
+  const text = settings.pieceStyle === 'alpha' ? piece.type.toUpperCase() : SYMBOLS[piece.type] + '︎';
+  const element = Object.assign(document.createElement('span'), { textContent: text });
+  element.className = `piece text ${piece.color} ${settings.pieceStyle}`;
+  element.dataset.piece = code;
+  return element;
+}
+
+export class Board {
+  // onMove(move) receives { from, to, promotion } for a legal move. In
+  // crazyhouse `from` may be "@n": a piece dropped from the pocket.
+  // onSelect(from) is called whenever the selection changes.
+  constructor(element, onMove, onSelect) {
+    this.element = element;
+    this.onMove = onMove;
+    this.onSelect = onSelect;
+    this.view = null;
+    this.selected = null;
+    element.classList.add('board');
+    element.addEventListener('pointerdown', event => this.down(event));
+    element.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      const square = event.target.dataset.square;
+      if (square) this.tap(square, true);
+    });
+  }
+
+  // view: { game, orientation: 'w'|'b', movable: 'w'|'b'|'both'|null,
+  //         lastMove: {from,to}|null, hint: square|null, alwaysAsk: bool }
+  show(view) {
+    const moved = view.lastMove && this.view &&
+      (this.view.lastMove?.to !== view.lastMove.to || this.view.lastMove?.from !== view.lastMove.from);
+    this.view = view;
+    this.selected = null;
+    this.render();
+    if (moved && settings.animations) this.animate(view.lastMove);
+  }
+
+  canMove(square) {
+    const { game, movable } = this.view;
+    const color = square[0] === '@' ? game.turn() : game.get(square)?.color;
+    return !!color && color === game.turn() && (movable === 'both' || movable === color);
+  }
+
+  targets(from) {
+    return this.view.game.moves({ square: from, verbose: true });
+  }
+
+  render() {
+    const { game, orientation, lastMove, hint } = this.view;
+    const targets = this.selected ? this.targets(this.selected).map(m => m.to) : [];
+    const king = game.isCheck() ?
+      game.board().flat().find(p => p && p.type === 'k' && p.color === game.turn()).square : null;
+    const focused = this.element.contains(document.activeElement) ? document.activeElement.dataset.square : null;
+    const squares = [];
+    for (let row = 0; row < 8; row++) {
+      for (let column = 0; column < 8; column++) {
+        const file = orientation === 'w' ? column : 7 - column;
+        const rank = orientation === 'w' ? 7 - row : row;
+        const name = FILES[file] + (rank + 1);
+        const piece = game.get(name);
+        const square = document.createElement('div');
+        square.className = `square ${(file + rank) % 2 ? 'light' : 'dark'}`;
+        square.dataset.square = name;
+        square.tabIndex = 0;
+        square.setAttribute('role', 'button');
+        square.setAttribute('aria-label', piece ?
+          `${name}, ${piece.color === 'w' ? 'white' : 'black'} ${piece.type}` : name);
+        square.classList.toggle('last', lastMove?.from === name || lastMove?.to === name);
+        square.classList.toggle('selected', this.selected === name);
+        square.classList.toggle('check', king === name);
+        square.classList.toggle('hint', hint === name);
+        if (settings.hintsEnabled && targets.includes(name)) square.classList.add(piece ? 'capture' : 'target');
+        if (piece) square.append(pieceElement(piece));
+        if (settings.coordinates) {
+          if (row === 7) square.insertAdjacentHTML('beforeend', `<i class="file">${FILES[file]}</i>`);
+          if (column === 0) square.insertAdjacentHTML('beforeend', `<i class="rank">${rank + 1}</i>`);
+        }
+        squares.push(square);
+      }
+    }
+    this.element.replaceChildren(...squares);
+    if (focused) this.square(focused)?.focus({ preventScroll: true });
+    this.onSelect?.(this.selected);
+  }
+
+  square(name) {
+    return this.element.querySelector(`[data-square="${name}"]`);
+  }
+
+  animate({ from, to }) {
+    const start = this.square(from)?.getBoundingClientRect();
+    const piece = this.square(to)?.querySelector('.piece');
+    if (!start || !piece) return;
+    const end = this.square(to).getBoundingClientRect();
+    piece.animate([
+      { transform: `translate(${start.x - end.x}px, ${start.y - end.y}px)`, zIndex: 5 },
+      { transform: 'none', zIndex: 5 },
+    ], { duration: 180, easing: 'ease-out' });
+  }
+
+  // Select a piece or complete a move
+  tap(square) {
+    if (!this.view) return;
+    if (this.selected && this.attempt(this.selected, square)) return;
+    this.selected = this.selected !== square && this.canMove(square) ? square : null;
+    this.render();
+  }
+
+  attempt(from, to) {
+    if (!this.canMove(from)) return false;
+    const matches = this.targets(from).filter(m => m.to === to);
+    if (!matches.length) return false;
+    this.selected = null;
+    const choices = matches.map(m => m.promotion).filter(Boolean);
+    if (choices.length > 1 && (settings.autoPromote === 'ask' || this.view.alwaysAsk)) {
+      this.askPromotion(from, to, choices);
+    } else this.onMove({ from, to, promotion: choices.includes('q') ? 'q' : choices[0] });
+    return true;
+  }
+
+  askPromotion(from, to, choices) {
+    const color = this.view.game.turn();
+    const chooser = document.createElement('div');
+    chooser.className = 'promotion';
+    for (const type of ['q', 'r', 'b', 'n', 'k'].filter(t => choices.includes(t))) {
+      const button = document.createElement('button');
+      button.setAttribute('aria-label', `promote to ${type}`);
+      button.append(pieceElement({ color, type }));
+      button.onclick = () => { chooser.remove(); this.onMove({ from, to, promotion: type }); };
+      chooser.append(button);
+    }
+    chooser.onpointerdown = event => {
+      event.stopPropagation();
+      if (event.target === chooser) { chooser.remove(); this.render(); }
+    };
+    this.element.append(chooser);
+    chooser.firstChild.focus();
+  }
+
+  down(event) {
+    const square = event.target.closest('.square')?.dataset.square;
+    if (!square || !this.view || event.button > 0) return;
+    event.preventDefault();
+    const wasSelected = this.selected === square;
+    if (this.selected && this.attempt(this.selected, square)) return;
+    if (!this.canMove(square)) {
+      this.selected = null;
+      this.render();
+      return;
+    }
+    this.selected = square;
+    this.render();
+    this.drag(square, this.square(square).querySelector('.piece'), event,
+      () => { if (wasSelected) { this.selected = null; this.render(); } }); // second tap deselects
+  }
+
+  // A pocket piece was pressed: select it, and let it be dragged to a square
+  pressPocket(type, source, event) {
+    const from = `@${type}`;
+    if (!this.view || event.button > 0 || !this.canMove(from)) return;
+    event.preventDefault();
+    const wasSelected = this.selected === from;
+    this.selected = from;
+    this.render(); // note: this also redraws the pockets, through onSelect
+    this.drag(from, source, event, () => { if (wasSelected) { this.selected = null; this.render(); } });
+  }
+
+  // Keyboard selection of a pocket piece
+  selectPocket(type) {
+    const from = `@${type}`;
+    if (!this.view || !this.canMove(from)) return;
+    this.selected = this.selected === from ? null : from;
+    this.render();
+  }
+
+  // Drag: a copy of the piece follows the pointer until it is released
+  drag(from, piece, event, tapped) {
+    const size = this.element.getBoundingClientRect().width / 8;
+    let ghost = null;
+    const move = e => {
+      if (!ghost) {
+        if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 6) return;
+        ghost = piece.cloneNode(true);
+        ghost.classList.add('ghost');
+        ghost.style.width = ghost.style.height = `${size}px`;
+        ghost.style.fontSize = `${size * 0.75}px`;
+        (document.fullscreenElement || document.body).append(ghost);
+        piece.style.opacity = 0.3;
+      }
+      ghost.style.left = `${e.clientX - size / 2}px`;
+      ghost.style.top = `${e.clientY - size / 2}px`;
+    };
+    const up = e => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!ghost) return tapped();
+      ghost.remove();
+      const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square');
+      if (e.type === 'pointerup' && target && this.element.contains(target) &&
+          this.attempt(from, target.dataset.square)) return;
+      this.selected = null;
+      this.render();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+}

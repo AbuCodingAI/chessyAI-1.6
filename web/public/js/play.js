@@ -1,0 +1,417 @@
+// The Play page: setting up a game, the clocks, the opponent and the result.
+import { Chess } from '/vendor/chess.js';
+import { Board, pieceElement } from './board.js';
+import { BOTS, botById } from './bots.js';
+import * as engine from './engine.js';
+import { VariantGame, VARIANTS } from './variants/rules.js';
+import { enraged, taunt } from './chocker.js';
+import { stats, profile, save, sound, checkAchievements } from './store.js';
+
+const $ = id => document.getElementById(id);
+// seconds, increment, rating the game counts towards
+const TIMES = {
+  bullet1: [60, 0, 'bulletRating'], bullet2: [120, 1, 'bulletRating'],
+  blitz3: [180, 0, 'blitzRating'], blitz5: [300, 0, 'blitzRating'],
+  rapid10: [600, 0, 'rapidRating'], rapid15: [900, 10, 'rapidRating'],
+  classical30: [1800, 0, 'rapidRating'], unlimited: [0, 0, null],
+};
+const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const ROASTS = [
+  'That was MY plan all along! You must be cheating!', "My mouse slipped. That doesn't count.",
+  "I let you take that piece. I'm just testing you.", 'Lag. Definitely lag.',
+  "I'm playing 4D chess. You're playing checkers.", 'That was a sacrifice. A BRILLIANT sacrifice!',
+  'How did you see that? DEFINITELY using an engine!', 'My cat walked on the keyboard.',
+  "I'm actually winning. The evaluation is wrong.", 'This is exactly where I want to be. Trust the process.',
+];
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+let board;
+let match = null;
+let timer = null;
+const choice = { variant: 'standard', opponent: 'easy', color: 'w', time: 'rapid10' };
+const LOCAL = { id: 'local', name: 'Two players', icon: '👥', blurb: 'Share this device.' };
+const newGame = variant => variant === 'standard' ? new Chess() : new VariantGame(variant);
+// Which opponents each game offers
+const offers = (bot, variant) => bot.id === 'local' || bot.id === 'randy' ||
+  (variant === 'standard' ? !bot.variant : !!bot.variant);
+
+export function initPlay() {
+  board = new Board($('play-board'), humanMove, showPockets);
+  for (const bot of [LOCAL, ...BOTS]) {
+    const button = document.createElement('button');
+    button.className = 'bot';
+    button.dataset.bot = bot.id;
+    button.innerHTML = '<span></span><strong></strong><small></small>';
+    button.children[0].textContent = bot.icon;
+    button.children[1].textContent = bot.name;
+    button.children[2].textContent = bot.rating ? `≈${bot.rating}` : '';
+    button.onclick = () => { choice.opponent = bot.id; showChoice(); };
+    $(bot.fun ? 'fun-bots' : 'bots').append(button);
+  }
+  for (const button of document.querySelectorAll('[data-variant]')) {
+    button.onclick = () => {
+      choice.variant = button.dataset.variant;
+      const current = [LOCAL, ...BOTS].find(bot => bot.id === choice.opponent);
+      if (!offers(current, choice.variant)) choice.opponent = choice.variant === 'standard' ? 'easy' : 'v-easy';
+      showChoice();
+      preview();
+    };
+  }
+  for (const button of document.querySelectorAll('[data-color]')) {
+    button.onclick = () => { choice.color = button.dataset.color; showChoice(); };
+  }
+  $('time').onchange = () => { choice.time = $('time').value; };
+  $('start').onclick = () => start();
+  $('undo').onclick = undo;
+  $('resign').onclick = resign;
+  $('flip').onclick = () => { match.orientation = match.orientation === 'w' ? 'b' : 'w'; update(); };
+  $('leave').onclick = leave;
+  $('rematch').onclick = () => start();
+  $('fullscreen').onclick = () => document.fullscreenElement ?
+    document.exitFullscreen() : $('game').requestFullscreen?.();
+  showChoice();
+  preview();
+}
+
+function showChoice() {
+  const standard = choice.variant === 'standard';
+  for (const b of document.querySelectorAll('.bot')) {
+    b.setAttribute('aria-pressed', b.dataset.bot === choice.opponent);
+    b.hidden = !offers([LOCAL, ...BOTS].find(bot => bot.id === b.dataset.bot), choice.variant);
+  }
+  for (const b of document.querySelectorAll('[data-variant]')) {
+    b.setAttribute('aria-pressed', b.dataset.variant === choice.variant);
+  }
+  // Randy joins the main list when it is the only extra opponent
+  const randy = document.querySelector('[data-bot="randy"]');
+  if (standard) $('fun-bots').prepend(randy);
+  else $('bots').append(randy);
+  $('fun-title').hidden = !standard;
+  $('variant-rules').textContent = standard ? '' : VARIANTS[choice.variant];
+  $('variant-rules').hidden = standard;
+  for (const b of document.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', b.dataset.color === choice.color);
+  const bot = botById(choice.opponent);
+  $('bot-blurb').textContent = bot ? bot.blurb + (bot.rating ? ' Rated games.' : '') : 'Pass the device between moves.';
+  $('color-field').hidden = !bot;
+}
+
+// An idle board behind the setup panel
+function preview() {
+  board.show({ game: new Chess(), orientation: 'w', movable: null, lastMove: null });
+  $('game').classList.remove('rage', 'pockets');
+  for (const side of ['top', 'bottom']) {
+    $(`${side}-pocket`).hidden = true;
+    $(`${side}-name`).textContent = side === 'top' ? 'Opponent' : profile.username;
+    $(`${side}-captured`).textContent = '';
+    $(`${side}-clock`).textContent = '';
+  }
+}
+
+function start() {
+  engine.stop();
+  clearInterval(timer);
+  const bot = botById(choice.opponent);
+  const { variant } = choice;
+  const human = !bot ? 'w' : choice.color === 'random' ? pick(['w', 'b']) : choice.color;
+  const [seconds, increment, category] = TIMES[choice.time];
+  match = {
+    game: newGame(variant), variant, bot, human, orientation: human, increment, category,
+    // Mystery picks its real strength once per game
+    plays: bot?.id === 'mystery' ? pick(['noob', 'beginner', 'easy', 'medium', 'hard']) : bot?.id,
+    clocks: seconds ? { w: seconds, b: seconds } : null,
+    tick: performance.now(), over: null, thinking: false, tookBack: false, fresh: true,
+  };
+  $('setup').hidden = true;
+  $('match').hidden = false;
+  $('result').hidden = true;
+  $('chat').replaceChildren();
+  if (match.clocks) timer = setInterval(tick, 200);
+  update();
+  if (bot && human === 'b') botTurn();
+}
+
+function leave() {
+  if (match && !match.over && match.game.history().length > 1 && !confirm('Abandon this game?')) return;
+  engine.stop();
+  clearInterval(timer);
+  match = null;
+  $('setup').hidden = false;
+  $('match').hidden = true;
+  preview();
+}
+
+function humanMove(move) {
+  if (!match || match.over) return;
+  play(move);
+  if (!match.over && match.bot) botTurn();
+}
+
+function play(move) {
+  const { game } = match;
+  settleClock();
+  const mover = game.turn();
+  const calm = isChocker() && !enraged(game, other(match.human));
+  const made = game.move(move);
+  if (match.clocks && game.history().length > 1) match.clocks[mover] += match.increment;
+  sound(game.isCheck() ? 'check' : made.captured ? 'capture' : 'move');
+  if (calm && mover === match.human && enraged(game, other(match.human))) say(taunt('rage'));
+  const end = outcome(game);
+  if (end) finish(end.winner, end.reason);
+  else if (match.clocks && match.clocks[game.turn()] <= 0) finish(mover, 'time');
+  update();
+  return made;
+}
+
+const other = color => color === 'w' ? 'b' : 'w';
+const isChocker = () => match.bot?.id === 'chocker';
+
+// null while the game goes on, otherwise { winner: 'w' | 'b' | null, reason }
+function outcome(game) {
+  if (game.outcome) return game.outcome(); // the variants
+  if (game.isCheckmate()) return { winner: other(game.turn()), reason: 'checkmate' };
+  if (game.isStalemate()) return { winner: null, reason: 'stalemate' };
+  if (game.isInsufficientMaterial()) return { winner: null, reason: 'not enough material' };
+  if (game.isThreefoldRepetition()) return { winner: null, reason: 'threefold repetition' };
+  if (game.isDraw()) return { winner: null, reason: 'the fifty-move rule' };
+  return null;
+}
+
+async function botTurn() {
+  const current = match;
+  current.thinking = true;
+  update();
+  const moves = current.game.history({ verbose: true }).map(m => m.lan);
+  const started = performance.now();
+  let reply;
+  try {
+    reply = await engine.botMove({
+      bot: current.plays, moves, newGame: current.fresh,
+      variant: current.variant === 'standard' ? null : current.variant,
+      timeLeft: current.clocks?.[current.game.turn()],
+    });
+  } catch (error) {
+    if (match === current && error.message !== 'cancelled') {
+      current.thinking = false;
+      say(`⚠️ ${error.message}`);
+      update();
+    }
+    return;
+  }
+  current.fresh = false;
+  // A reply that arrives instantly feels abrupt
+  await new Promise(done => setTimeout(done, Math.max(0, 400 - (performance.now() - started))));
+  if (match !== current || current.over || !current.thinking) return;
+  current.thinking = false;
+  const uci = reply.move;
+  const made = play(uci[1] === '@' ?
+    { from: `@${uci[0].toLowerCase()}`, to: uci.slice(2) } :
+    { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  if (reply.taunt) {
+    say(`${made.san}  (${reply.evaluation})  ${reply.taunt}`);
+    update();
+  }
+  if (current.bot.id === 'trashtalker' && !current.over && current.game.history().length % 4 < 2) {
+    say(`💬 ${pick(ROASTS)}`);
+  }
+}
+
+function undo() {
+  if (!match || match.over || !match.game.history().length) return;
+  const current = match;
+  if (current.thinking) engine.stop();
+  current.thinking = false;
+  current.fresh = true;
+  settleClock();
+  if (!current.bot) current.game.undo();
+  else {
+    // back to your own turn, taking back at least one move of yours
+    const mine = current.game.history({ verbose: true }).some(m => m.color === current.human);
+    if (!mine) return;
+    do current.game.undo(); while (current.game.turn() !== current.human);
+    current.tookBack = true;
+  }
+  update();
+}
+
+function resign() {
+  if (!match || match.over || !confirm('Resign this game?')) return;
+  const loser = match.bot ? match.human : match.game.turn();
+  engine.stop();
+  match.thinking = false;
+  finish(loser === 'w' ? 'b' : 'w', 'resignation');
+  update();
+}
+
+function settleClock() {
+  const now = performance.now();
+  if (match.clocks && !match.over && match.game.history().length) {
+    match.clocks[match.game.turn()] -= (now - match.tick) / 1000;
+  }
+  match.tick = now;
+}
+
+function tick() {
+  if (!match || match.over) return;
+  settleClock();
+  const side = match.game.turn();
+  if (match.clocks[side] <= 0) {
+    match.clocks[side] = 0;
+    // A bare king cannot win on time (in standard chess)
+    const lone = match.variant === 'standard' &&
+      match.game.board().flat().filter(p => p?.color === other(side)).length === 1;
+    engine.stop();
+    match.thinking = false;
+    finish(lone ? null : other(side), 'time');
+    update();
+  } else showClocks();
+}
+
+// winner: 'w', 'b' or null for a draw
+function finish(winner, reason) {
+  match.over = { winner, reason };
+  clearInterval(timer);
+  sound('end');
+  const { bot, human } = match;
+  let title = winner ? `${winner === 'w' ? 'White' : 'Black'} wins` : 'Draw';
+  let detail = `by ${reason}`;
+  if (bot) {
+    const score = winner === null ? 0.5 : winner === human ? 1 : 0;
+    title = score === 1 ? 'You win!' : score === 0 ? `${bot.name} wins` : 'Draw';
+    const played = match.game.history({ verbose: true }).filter(m => m.color === human).length;
+    if (played) {
+      stats.gamesPlayed++;
+      stats.totalMoves += played;
+      stats[score === 1 ? 'wins' : score === 0 ? 'losses' : 'draws']++;
+      stats.streak = score === 1 ? stats.streak + 1 : 0;
+      if (bot.rating && match.category && !match.tookBack) {
+        const expected = 1 / (1 + 10 ** ((bot.rating - profile[match.category]) / 400));
+        const change = Math.round(32 * (score - expected));
+        profile[match.category] = Math.max(100, profile[match.category] + change);
+        detail += ` · rating ${profile[match.category]} (${change >= 0 ? '+' : ''}${change})`;
+      }
+      save();
+      checkAchievements({ won: score === 1 ? bot.id : null });
+    }
+    if (bot.id === 'mystery') detail += ` · Mystery was ${botById(match.plays).name}`;
+    if (bot.id === 'trashtalker') say(score === 1 ? '💬 I DEMAND A REMATCH!' : '💬 Too easy. As expected of 3400 Elo.');
+    if (score === 1) celebrate();
+  }
+  $('result-title').textContent = title;
+  $('result-detail').textContent = detail;
+  $('result').hidden = false;
+}
+
+function celebrate() {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < 60; i++) {
+    const bit = document.createElement('i');
+    bit.className = 'confetti';
+    bit.style.left = `${Math.random() * 100}vw`;
+    bit.style.background = `hsl(${Math.random() * 360} 80% 60%)`;
+    bit.style.animationDelay = `${Math.random() * 0.6}s`;
+    document.body.append(bit);
+    setTimeout(() => bit.remove(), 3200);
+  }
+}
+
+function say(text) {
+  const line = Object.assign(document.createElement('p'), { textContent: text });
+  $('chat').prepend(line);
+  while ($('chat').children.length > 4) $('chat').lastChild.remove();
+}
+
+function showClocks() {
+  for (const [side, color] of [['bottom', match.orientation], ['top', match.orientation === 'w' ? 'b' : 'w']]) {
+    const clock = $(`${side}-clock`);
+    if (!match.clocks) { clock.textContent = ''; continue; }
+    const left = Math.max(0, match.clocks[color]);
+    clock.textContent = left < 20 ? left.toFixed(1) :
+      `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    clock.classList.toggle('active', !match.over && match.game.turn() === color);
+    clock.classList.toggle('low', left < 20);
+  }
+}
+
+export function update() {
+  if (!match) { preview(); return; }
+  const { game, bot, human, over, thinking } = match;
+  const history = game.history({ verbose: true });
+  const last = history.at(-1);
+  const { variant } = match;
+  $('game').classList.toggle('pockets', variant === 'crazyhouse');
+  $('game').classList.toggle('rage', isChocker() && enraged(game, other(human)));
+  board.show({
+    game, orientation: match.orientation, lastMove: last ? { from: last.from, to: last.to } : null,
+    movable: over || thinking ? null : bot ? human : 'both',
+    alwaysAsk: variant === 'antichess', // a queen is rarely the best choice there
+  });
+
+  const lost = { w: [], b: [] }; // pieces each colour has lost
+  for (const move of history) if (move.captured) lost[move.color === 'w' ? 'b' : 'w'].push(move.captured);
+  const material = color => game.board().flat().reduce((sum, p) => sum + (p?.color === color ? VALUES[p.type] : 0), 0);
+  for (const [side, color] of [['bottom', match.orientation], ['top', match.orientation === 'w' ? 'b' : 'w']]) {
+    const other = color === 'w' ? 'b' : 'w';
+    $(`${side}-name`).textContent = bot ? (color === human ? profile.username : `${bot.icon} ${bot.name}`) :
+      color === 'w' ? 'White' : 'Black';
+    // Crazyhouse shows pockets instead; piece values mean nothing in antichess
+    const ahead = variant === 'antichess' ? 0 : material(color) - material(other);
+    const symbols = lost[other].sort((a, b) => VALUES[b] - VALUES[a])
+      .map(type => ({ p: '♟︎', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' })[type]).join('');
+    let note = variant === 'crazyhouse' ? '' : symbols + (ahead > 0 ? ` +${ahead}` : '');
+    if (variant === 'threecheck') note = `checks ${game.checks(color)}/3  ${note}`;
+    $(`${side}-captured`).textContent = note;
+  }
+  showClocks();
+
+  const forced = variant === 'antichess' && !over && game.moves({ verbose: true }).every(m => m.captured);
+  $('status').textContent = over ? $('result-title').textContent :
+    thinking ? `${bot.name} is thinking…` :
+    `${bot ? 'Your' : game.turn() === 'w' ? "White's" : "Black's"} move` +
+    `${game.isCheck() ? ' · check!' : ''}${forced ? ' · you must capture' : ''}`;
+  const rows = [];
+  game.history().forEach((san, i) => {
+    if (i % 2 === 0) rows.push(`${i / 2 + 1}.`);
+    rows.push(san);
+  });
+  $('moves').replaceChildren(...rows.map(text => Object.assign(document.createElement('span'), { textContent: text })));
+  $('moves').scrollTop = $('moves').scrollHeight;
+  $('undo').disabled = !!over || !history.some(m => !bot || m.color === human);
+  $('resign').disabled = !!over;
+  $('leave').textContent = over ? 'New opponent' : 'Quit';
+}
+
+// Crazyhouse: the pieces each side holds, ready to be dropped
+function showPockets(selected) {
+  const drops = match?.variant === 'crazyhouse';
+  for (const side of ['top', 'bottom']) {
+    const holder = $(`${side}-pocket`);
+    holder.hidden = !drops;
+    if (!drops) continue;
+    const color = (side === 'bottom') === (match.orientation === 'w') ? 'w' : 'b';
+    const buttons = Object.entries(match.game.pocket(color)).filter(([, count]) => count).map(([type, count]) => {
+      const button = document.createElement('button');
+      const piece = pieceElement({ color, type });
+      button.append(piece, Object.assign(document.createElement('b'), { textContent: count }));
+      button.dataset.pocket = color + type;
+      button.setAttribute('aria-label', `${count} ${color === 'w' ? 'white' : 'black'} ${type} in pocket`);
+      const usable = board.canMove(`@${type}`) && match.game.turn() === color;
+      button.disabled = !usable;
+      button.setAttribute('aria-pressed', usable && selected === `@${type}`);
+      button.onpointerdown = event => board.pressPocket(type, piece, event);
+      button.onclick = event => { if (!event.detail) board.selectPocket(type); }; // keyboard
+      return button;
+    });
+    const focused = document.activeElement?.dataset?.pocket;
+    holder.replaceChildren(...buttons);
+    buttons.find(b => b.dataset.pocket === focused)?.focus({ preventScroll: true });
+  }
+}
+
+export function playKey(key) {
+  if (!match) return;
+  if (key === 'u') undo();
+  if (key === 'f') $('fullscreen').click();
+}
+
+// For tests and the curious: the current position
+export const currentGame = () => match;

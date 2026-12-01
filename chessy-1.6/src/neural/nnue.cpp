@@ -6,6 +6,8 @@
 
 #ifdef __AVX2__
 #include <immintrin.h>
+#elif defined(__wasm_simd128__)
+#include <wasm_simd128.h>
 #endif
 
 namespace nnue {
@@ -40,6 +42,17 @@ inline int32_t activateAndSum(const int16_t* acc, const int16_t* weights) {
     half = _mm_add_epi32(half, _mm_shuffle_epi32(half, 0x4E));
     half = _mm_add_epi32(half, _mm_shuffle_epi32(half, 0xB1));
     return _mm_cvtsi128_si32(half);
+#elif defined(__wasm_simd128__)
+    const v128_t zero = wasm_i16x8_splat(0);
+    const v128_t one = wasm_i16x8_splat(QA);
+    v128_t sum = wasm_i32x4_splat(0);
+    for (int i = 0; i < HIDDEN; i += 8) {
+        v128_t v = wasm_v128_load(acc + i);
+        v = wasm_i16x8_min(wasm_i16x8_max(v, zero), one);
+        sum = wasm_i32x4_add(sum, wasm_i32x4_dot_i16x8(v, wasm_v128_load(weights + i)));
+    }
+    return wasm_i32x4_extract_lane(sum, 0) + wasm_i32x4_extract_lane(sum, 1) +
+           wasm_i32x4_extract_lane(sum, 2) + wasm_i32x4_extract_lane(sum, 3);
 #else
     int32_t sum = 0;
     for (int i = 0; i < HIDDEN; i++) {
@@ -52,10 +65,14 @@ inline int32_t activateAndSum(const int16_t* acc, const int16_t* weights) {
 
 }  // namespace
 
+#ifndef __wasm__  // the browser build has no file system
 bool Network::load(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
-    if (!file) return false;
+    return file && load(file);
+}
+#endif
 
+bool Network::load(std::istream& file) {
     char magic[4];
     uint32_t header[3];
     file.read(magic, sizeof(magic));
@@ -72,6 +89,7 @@ bool Network::load(const std::string& path) {
     return file.good();
 }
 
+#ifndef __wasm__
 bool Network::save(const std::string& path) const {
     std::ofstream file(path, std::ios::binary);
     if (!file) return false;
@@ -85,6 +103,7 @@ bool Network::save(const std::string& path) const {
     file.write(reinterpret_cast<const char*>(outputBias), sizeof(outputBias));
     return file.good();
 }
+#endif
 
 void Network::refresh(const Board& board, Accumulator& acc) const {
     for (Color perspective : {Color::WHITE, Color::BLACK}) {
