@@ -35,6 +35,7 @@ training_data/
 *.swp
 *.swo
 *~
+.*
 
 # OS
 .DS_Store
