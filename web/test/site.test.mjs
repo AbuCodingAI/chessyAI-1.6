@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { Chess } from 'chess.js';
 import { VariantGame } from '../public/js/variants/rules.js';
 import { chooseVariantMove } from '../public/js/variants/ai.js';
+import { loadSite } from './load-site.mjs';
 
 const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url));
 const parts = uci => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -76,6 +77,218 @@ for (const variant of ['antichess', 'crazyhouse', 'threecheck']) {
   }
 }
 console.log('variant bots ok');
+
+// Grading a game
+const analysis = await loadSite('analysis.js');
+const { winPercent, annotate, summarize, showScore, moveAccuracy, classify, keyMoments, MATE, KINDS, performanceRating } = analysis;
+assert.ok(Math.abs(winPercent(0) - 50) < 1e-9 && winPercent(300) > 75 && winPercent(300) < 80 && winPercent(-300) < 25);
+assert.ok(winPercent(MATE - 3) > 99.9 && winPercent(-(MATE - 3)) < 0.1);
+assert.equal(showScore(31), '+0.3');
+assert.equal(showScore(-3), '+0.0'); // never "-0.0"
+assert.equal(showScore(-120), '-1.2');
+assert.equal(showScore(MATE - 5), '#3');
+assert.equal(showScore(-(MATE - 1)), '-#1');
+assert.deepEqual([MATE - 1, MATE - 2, MATE - 3, MATE - 4].map(showScore), ['#1', '#1', '#2', '#2']); // plies to mate -> moves
+assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) === 0);
+{
+  // Each case: the engine's view before the move, the move, the score of the move for the player, facts about it
+  const view = (score, best, second) => ({ score, best, second: second === undefined ? null : { score: second, move: 'a2a3' } });
+  const kind = (before, played, afterScore, facts = {}) => classify({ uci: played, color: 'w' }, before, { score: -afterScore }, facts).kind;
+  const only = view(0, 'h5h7', -300); // the best move; every alternative loses a lot
+  assert.equal(kind(only, 'h5h7', 0, { sacrifice: true }), 'brilliant');
+  assert.equal(kind(only, 'h5h7', 0, { underpromotion: true }), 'brilliant');
+  assert.equal(kind(only, 'h5h7', 0, {}), 'great');
+  assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, recapture: true }), 'brilliant'); // a recapture that gives up material still counts
+  assert.equal(kind(only, 'h5h7', 0, { recapture: true }), 'best'); // a plain recapture is not great
+  assert.equal(kind(only, 'h5h7', 0, { mate: true }), 'best'); // nor is giving mate
+  // saving a lost game: a rook given up for stalemate is brilliant, but only if nothing else holds the draw
+  assert.equal(kind(view(0, 'g5c5', -430), 'g5c5', 0, { sacrifice: true }), 'brilliant');
+  assert.equal(kind(view(0, 'g5c5', -5), 'g5c5', 0, { sacrifice: true }), 'best');
+  // a sacrifice that wins by force is brilliant even when other moves win as well
+  const mating = view(MATE - 3, 'd5g8', 900);
+  assert.equal(kind(mating, 'd5g8', MATE - 3, { sacrifice: true, lost: 9 }), 'brilliant');
+  assert.equal(kind(view(MATE - 3, 'a1a2'), 'd5g8', MATE - 7, { sacrifice: true }), 'excellent'); // mate in 2 became mate in 4: not the top move
+  assert.equal(kind(mating, 'd5g8', MATE - 3, { lost: 0 }), 'best');                    // no sacrifice
+  assert.equal(kind(mating, 'd5g8', MATE - 3, { sacrifice: true, lost: 9, mate: true }), 'best');
+  assert.equal(kind(view(900, 'd5g8', 850), 'd5g8', 900, { sacrifice: true }), 'brilliant'); // the top move keeps the advantage
+  assert.equal(kind(view(0, 'h5h7', -60), 'h5h7', 0, { sacrifice: true }), 'brilliant'); // the top move: other moves need not be bad
+  assert.equal(kind(view(0, 'h5h7', -60), 'h5h7', 0, {}), 'best'); // without the sacrifice it is just best
+  assert.equal(kind(view(0, 'h5h7', -60), 'a1a2', -15, { sacrifice: true }), 'brilliant'); // within 0.2 of the top move
+  assert.equal(kind(view(0, 'h5h7', -60), 'a1a2', -35, { sacrifice: true }), 'good');      // further off: not brilliant
+  assert.equal(kind(view(0, 'h5h7', -60), 'a1a2', -15, {}), 'excellent');                  // no sacrifice
+  assert.equal(kind(view(0, 'h5h7', -300), 'h5h7', 0, { sacrifice: true, forced: true }), 'forced');
+  assert.equal(kind(view(0, 'h5h7', -300), 'a1a2', -10, { book: true }), 'book');
+  assert.equal(kind(view(-1200, 'h5h7', -1500), 'h5h7', -1200, { sacrifice: true }), 'best'); // already lost: nothing is "great"
+  assert.equal(kind(view(MATE - 1, 'h6f7'), 'd6f7', MATE - 1), 'best'); // a different move that mates as fast
+  assert.equal(kind(view(MATE - 1, 'h6f7'), 'd6f7', MATE), 'best');      // (the mating move leaves the opponent mated)
+  assert.equal(kind(view(30, 'e2e4'), 'e2e4', 30), 'best');
+  assert.equal(kind(view(30, 'e2e4'), 'd2d4', 15), 'excellent'); // gives up 0.15
+  assert.equal(kind(view(30, 'e2e4'), 'd2d4', -5), 'good');      // gives up 0.35
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -60), 'inaccuracy'); // 0.6 from an equal position
+  assert.equal(kind(view(600, 'e2e4'), 'd2d4', 540), 'good');     // 0.6, but the position stays won
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -120), 'mistake');
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -300), 'blunder');
+  assert.equal(kind(view(MATE - 3, 'e2e4'), 'd2d4', 500), 'missed'); // a mate in 2 went unseen, but the game is still good
+  assert.equal(kind(view(900, 'e2e4'), 'd2d4', 300), 'missed');       // +9 became +3
+  assert.equal(kind(view(900, 'e2e4'), 'd2d4', -300), 'blunder');     // +9 became -3: the game is gone
+  assert.equal(kind(view(250, 'e2e4'), 'd2d4', 100), 'mistake');      // not enough was on offer to be a miss
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -(MATE - 2)), 'blunder'); // allowing mate
+  assert.ok(KINDS.includes('brilliant') && KINDS.includes('book') && KINDS.includes('missed'));
+
+  // a whole game: White blunders on move 3, Black's reply is not best but still wins
+  const items = [
+    { score: 20, best: 'e2e4' }, { score: -20, best: 'e7e5' }, { score: 30, best: 'g1f3' },
+    { score: 900, best: 'd8h4' }, { score: -900, best: 'a1a2' },
+  ];
+  const moves = [{ uci: 'e2e4', color: 'w' }, { uci: 'e7e5', color: 'b' }, { uci: 'f1a6', color: 'w' }, { uci: 'g8f6', color: 'b' }];
+  const notes = annotate(items, moves, [{ book: true }, { book: true }]);
+  assert.deepEqual(notes.map(n => n.kind), ['book', 'book', 'blunder', 'excellent']);
+  assert.ok(notes[2].loss > 15 && notes[2].cp > 800);
+  const summary = summarize(notes, moves);
+  assert.equal(summary.w.counts.blunder, 1);
+  assert.equal(summary.w.counts.book, 1);
+  assert.equal(summary.b.counts.excellent, 1);
+  assert.ok(summary.w.accuracy > 0 && summary.w.accuracy < 60 && summary.b.accuracy > 99);
+  assert.deepEqual(keyMoments(notes), [{ index: 2, kind: 'blunder', loss: notes[2].loss }]);
+}
+{
+  const row = (kind, accuracy, n) => Array.from({ length: n }, () => ({ kind, accuracy }));
+  assert.equal(performanceRating(row('best', 100, 20)), 3200);
+  assert.ok(performanceRating(row('good', 85, 20)) > performanceRating(row('mistake', 60, 20)));
+  assert.equal(performanceRating(row('best', 100, 5)), null); // too few moves to say
+  assert.equal(performanceRating(row('book', 100, 30)), null); // book moves say nothing
+}
+console.log('grading ok');
+
+// Facts about moves: sacrifices, underpromotions, recaptures
+{
+  const { moveFacts } = await loadSite('tactics.js');
+  const { replay: play } = await loadSite('pgn.js');
+  const fried = play({ sans: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7'.split(' ') });
+  const facts = moveFacts(fried.fens, fried.moves);
+  assert.deepEqual(facts.map(f => f.sacrifice), [false, false, false, false, false, false, false, false, false, false, true]); // Nxf7 gives a knight for a pawn
+  assert.equal(facts[9].recapture, true);  // ...Nxd5 takes back on d5
+  assert.equal(facts[8].recapture, false); // exd5 starts the exchange
+  assert.equal(facts[0].legalCount, 20);
+  const opera = play({ sans: 'e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#'.split(' ') });
+  const operaFacts = moveFacts(opera.fens, opera.moves);
+  assert.equal(operaFacts[30].sacrifice, true, "Morphy's queen sacrifice 16.Qb8+");
+  assert.equal(operaFacts[10].sacrifice, false); // 6.Bc4 is an ordinary move
+  assert.equal(operaFacts[11].underpromotion, false);
+  assert.equal(operaFacts[32].mate, true); // 17.Rd8#
+  assert.equal(operaFacts[30].mate, false);
+  // Qg8+ Rxg8 Nf7#: a queen sacrificed for smothered mate
+  const smothered = play({ startFen: 'r4r1k/2qn2pp/p2N3N/3Q4/8/4B3/1P3PPP/R4RK1 w - - 0 22', ucis: ['d5g8', 'f8g8', 'h6f7'] });
+  const smotheredFacts = moveFacts(smothered.fens, smothered.moves);
+  assert.ok(smotheredFacts[0].sacrifice && smotheredFacts[0].lost >= 3 && !smotheredFacts[0].mate);
+  assert.equal(smotheredFacts[1].legalCount, 1); // Black has only the capture
+  assert.ok(smotheredFacts[2].mate);
+  // a rook given up so that taking it is stalemate (Black to move, otherwise lost)
+  for (const [fen, uci] of [['k7/2Q5/2K5/6r1/8/8/8/8 b - - 0 1', 'g5c5'], ['8/1K6/8/8/1Q6/r7/8/k7 b - - 0 1', 'a3b3'], ['k7/6r1/8/8/2Q5/8/8/2K5 b - - 0 1', 'g7c7']]) {
+    const trap = play({ startFen: fen, ucis: [uci] });
+    const [fact] = moveFacts(trap.fens, trap.moves);
+    assert.ok(fact.sacrifice && fact.lost === 5, `stalemate trap ${uci}`);
+  }
+  const under = play({ startFen: '8/P7/8/8/8/8/k7/7K w - - 0 1', ucis: ['a7a8n'] });
+  assert.equal(moveFacts(under.fens, under.moves)[0].underpromotion, true);
+  const queen = play({ startFen: '8/P7/8/8/8/8/k7/7K w - - 0 1', ucis: ['a7a8q'] });
+  assert.equal(moveFacts(queen.fens, queen.moves)[0].underpromotion, false);
+}
+console.log('move facts ok');
+
+// Opening theory
+{
+  const { makeBook, theory, positionKey } = await loadSite('openings.js');
+  const book = makeBook(JSON.parse(read('public/data/openings.json')));
+  const { replay: play } = await loadSite('pgn.js');
+  const of = text => { const r = play({ sans: text.split(' ') }); return theory(r.fens, book); };
+  const ruy = of('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O');
+  assert.ok(ruy.flags.every(Boolean) && ruy.leftAt === null && /^Ruy Lopez/.test(ruy.opening.name) && ruy.opening.eco.startsWith('C9'));
+  assert.equal(ruy.names[0].name, "King's Pawn Game"); // each named position along the way
+  assert.ok(ruy.names.some(n => n && /Ruy Lopez/.test(n.name)));
+  const najdorf = of('e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6');
+  assert.ok(/Najdorf/.test(najdorf.opening.name), najdorf.opening.name);
+  // it leaves theory at the first unusual move, and stays out of it
+  const odd = of('e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7');
+  assert.deepEqual(odd.flags, [true, true, true, true, true, false, false]);
+  assert.equal(odd.leftAt, 5);
+  assert.ok(/Wayward Queen/.test(odd.opening.name));
+  // the same position reached by another move order is still recognised
+  const a = of('d4 Nf6 c4 e6 Nc3 Bb4'), b = of('c4 e6 d4 Nf6 Nc3 Bb4');
+  assert.ok(a.flags.every(Boolean) && /Nimzo-Indian/.test(a.opening.name) && /Nimzo-Indian/.test(b.opening.name));
+  assert.equal(positionKey('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), positionKey('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5 9'));
+}
+console.log('opening theory ok');
+
+// PGN in and out, replayed with each variant's rules
+const { buildPgn, parsePgn, replay, positionAfter, variantOf, plainCastling } = await loadSite('pgn.js');
+{
+  const text = `[Event "Test"]\n[White "Anna"]\n[Black "Bo \\"B\\""]\n[Result "1-0"]\n\n1. e4 {[%clk 0:03:00]} e5 $1 2. Nf3 (2. Bc4 Nc6) 2... Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 ; comment\n6. Re1 b5 7. Bb3 d6 8. c3 O-O 1-0\n`;
+  const parsed = parsePgn(text);
+  assert.equal(parsed.headers.White, 'Anna');
+  assert.equal(parsed.headers.Black, 'Bo "B"');
+  assert.equal(parsed.result, '1-0');
+  assert.equal(parsed.sans.length, 16);
+  assert.equal(parsed.sans[8], 'O-O');
+  const played = replay({ sans: parsed.sans });
+  assert.equal(played.moves[8].uci, 'e1g1');
+  assert.equal(positionAfter(played, 4).fen().split(' ')[0], 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R');
+  const again = parsePgn(buildPgn({ headers: parsed.headers, sans: played.moves.map(m => m.san), result: '1-0' }));
+  assert.deepEqual(again.sans, parsed.sans);
+  assert.equal(again.headers.Black, 'Bo "B"');
+  assert.equal(replay({ ucis: played.moves.map(m => m.uci) }).moves.map(m => m.san).join(), parsed.sans.join());
+  // Chess960-style castling (king onto rook) means ordinary castling
+  assert.equal(plainCastling('e1h1', { type: 'k', color: 'w' }, { type: 'r', color: 'w' }), 'e1g1');
+  assert.equal(plainCastling('e8a8', { type: 'k', color: 'b' }, { type: 'r', color: 'b' }), 'e8c8');
+  assert.equal(plainCastling('e1e2', { type: 'k', color: 'w' }, undefined), 'e1e2');
+  assert.throws(() => replay({ sans: ['e4', 'e4'] }));
+}
+for (const record of games.filter((_, i) => i % 9 === 0)) {
+  // every recorded variant game survives a trip through SAN and back
+  const first = replay({ variant: record.variant, ucis: record.moves });
+  const second = replay({ variant: record.variant, sans: first.moves.map(m => m.san) });
+  assert.equal(second.moves.map(m => m.uci).join(), record.moves.join(), `${record.variant}: SAN round trip`);
+  const pgn = parsePgn(buildPgn({ sans: first.moves.map(m => m.san), variant: record.variant }));
+  assert.equal(variantOf(pgn.headers), record.variant);
+  assert.deepEqual(pgn.sans, first.moves.map(m => m.san));
+}
+console.log('pgn ok');
+
+// Positions from FENs: crazyhouse pockets, three-check counts, ordinary positions
+const { gameFromFen } = await loadSite('fen-game.js');
+{
+  const zh = gameFromFen('r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR[Pn] b KQkq - 0 3');
+  assert.deepEqual([zh.pocket('w').p, zh.pocket('b').n, zh.turn(), zh.get('e4').type], [1, 1, 'b', 'p']);
+  const promoted = gameFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB~NR[] w KQkq - 0 1');
+  assert.deepEqual([promoted.get('f1').type, promoted.get('g1').type, promoted.get('h1').type], ['b', 'n', 'r']);
+  const tc = gameFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+2 0 1');
+  assert.deepEqual([tc.checks('w'), tc.checks('b')], [1, 0]);
+  // The bottom rank is not a pocket (horde has no white king, so chess.js refuses it)
+  const horde = gameFromFen('rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1');
+  assert.deepEqual([horde.pocket('w').p, horde.pocket('b').p, horde.get('a1').type], [0, 0, 'p']);
+  const slashed = gameFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/Pp w KQkq - 0 1');
+  assert.deepEqual([slashed.pocket('w').p, slashed.pocket('b').p, slashed.get('h1').type], [1, 1, 'r']);
+  const plain = gameFromFen('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2');
+  assert.equal(plain.moves().length, 29);
+}
+console.log('positions ok');
+
+// Lichess helpers: the sign-in challenge, game links, streaming lines
+const { challengeFor, gameIdFrom, ndjson, ourVariant, lichessVariant } = await loadSite('lichess.js');
+assert.equal(await challengeFor('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'); // RFC 7636
+assert.equal(gameIdFrom('https://lichess.org/q7ZvsdUF/black#12'), 'q7ZvsdUF');
+assert.equal(gameIdFrom('lichess.org/q7ZvsdUFabcd'), 'q7ZvsdUF');
+assert.equal(gameIdFrom(' q7ZvsdUF '), 'q7ZvsdUF');
+assert.equal(gameIdFrom('Magnus'), null);
+assert.deepEqual([ourVariant('threeCheck'), ourVariant('horde'), ourVariant('fromPosition'), lichessVariant('threecheck')], ['threecheck', null, 'standard', 'threeCheck']);
+{
+  const chunks = ['{"a":1}\n\n{"b"', ':2}\n{"c":3}', '\n'];
+  const body = new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close(); } });
+  const seen = [];
+  for await (const line of ndjson(body)) seen.push(line);
+  assert.deepEqual(seen, [{ a: 1 }, { b: 2 }, { c: 3 }]);
+}
+console.log('lichess helpers ok');
 
 // Engine: loads its network and finds a mate in one
 let wasm;

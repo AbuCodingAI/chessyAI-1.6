@@ -215,3 +215,128 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 .confetti { position: fixed; top: -12px; width: 8px; height: 14px; z-index: 60; pointer-events: none;
             animation: fall 2.4s linear forwards; }
 @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
+
+
+/* ---------- live games, review, modes ---------- */
+textarea { width: 100%; font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px;
+           background: var(--raised); padding: .5rem .8rem; resize: vertical; margin-bottom: .5rem; }
+input[type="range"] { padding: 0; accent-color: var(--accent); }
+.inline { display: flex; gap: .5rem; margin: .5rem 0; }
+.inline input { flex: 1; min-width: 0; }
+.list { display: flex; flex-direction: column; gap: .35rem; margin: .6rem 0; }
+.game-row { text-align: left; font-weight: 500; font-size: .9rem; }
+.notice { background: var(--raised); border-left: 4px solid var(--accent); border-radius: 8px; padding: .7rem .9rem;
+          display: flex; flex-direction: column; gap: .4rem; }
+button.link { background: none; border: 0; padding: 0 .3rem; color: var(--accent); text-decoration: underline; font-weight: 500; }
+.signed { display: flex; justify-content: space-between; align-items: baseline; }
+.panel > div[id^="live-"], #live-play, #live-watch, #play-game, #play-idle, #play-seeking, #play-signed-out {
+  display: flex; flex-direction: column; gap: .75rem; }
+#live-play[hidden], #live-watch[hidden] { display: none; }
+.panel progress { width: 100%; accent-color: var(--accent); }
+.panel a { color: var(--accent); }
+.moves .ply { text-align: left; background: none; border: 0; border-radius: 4px; padding: 0 .3rem; font-weight: 500; cursor: pointer; }
+.moves .ply.current { background: var(--accent); color: var(--accent-text); }
+.moves span.ply { cursor: pointer; }
+.review-moves { height: 150px; }
+/* A grade, drawn in the corner of the piece that has just moved */
+.square .mark { position: absolute; top: -3%; right: -3%; z-index: 4; min-width: 36%; height: 36%; padding: 0 .08em;
+  border-radius: 99px; background: var(--k, #888); color: #fff; display: flex; align-items: center; justify-content: center;
+  font: 800 2.3cqw/1 system-ui, sans-serif; box-shadow: 0 0 0 .25cqw rgb(255 255 255 / .85), 0 .3cqw .8cqw rgb(0 0 0 / .4); pointer-events: none; }
+button.count { padding: .05rem .5rem; min-width: 2rem; border-radius: 6px; font-weight: 700; }
+button.count.label { text-align: left; font-weight: 500; border: 0; background: none; padding: 0; }
+button.count.label:hover { text-decoration: underline; }
+#report-table td button.count:not(.label):hover { background: var(--accent); color: var(--accent-text); }
+#report-jump { min-height: 1.3em; margin: 0; font-size: .85rem; }
+
+/* Move kinds: the colours follow the usual game reports */
+.kind-brilliant { --k: #1baca6; } .kind-great { --k: #5c8bb0; } .kind-best { --k: #6fa33a; }
+.kind-excellent { --k: #8fb548; } .kind-good { --k: #98958f; } .kind-book { --k: #a88865; }
+.kind-forced { --k: #8a8a8a; } .kind-inaccuracy { --k: #d9ac00; } .kind-mistake { --k: #e58f2a; } .kind-blunder { --k: #ca3431; }
+.kind-missed { --k: #d95a86; }
+.ply.brilliant { color: #1baca6; font-weight: 700; } .ply.great { color: #5c8bb0; font-weight: 700; }
+.ply.best { color: #6fa33a; } .ply.book { color: #a88865; } .ply.inaccuracy { color: #b39100; }
+.ply.mistake { color: #d98100; } .ply.blunder { color: #ca3431; font-weight: 700; } .ply.missed { color: #d95a86; font-weight: 600; }
+.ply.current.brilliant, .ply.current.great, .ply.current.best, .ply.current.book, .ply.current.inaccuracy,
+.ply.current.mistake, .ply.current.blunder, .ply.current.missed { color: var(--accent-text); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.55em; height: 1.55em; padding: 0 .25em;
+         border-radius: 99px; background: var(--k, #888); color: #fff; font: 800 .7rem system-ui, sans-serif; font-style: normal; }
+#review-note[class*="kind-"] { border-left: 4px solid var(--k); padding-left: .6rem; }
+.opening { font-size: .9rem; margin: 0; }
+#report-table td:first-child { white-space: nowrap; }
+#report-table tr.none { opacity: .45; }
+#report-table tr.accuracy td { font-weight: 700; border-bottom: 2px solid var(--line); }
+#report-table th#report-white, #report-table th#report-black { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moments { display: flex; flex-direction: column; gap: .3rem; margin-top: .5rem; }
+.moment { text-align: left; font-weight: 600; font-size: .85rem; padding: .3rem .5rem; border-left: 4px solid var(--k); }
+.moment[hidden], #review-report[hidden] { display: none; }
+#review-report { display: flex; flex-direction: column; gap: .4rem; }
+.dot.brilliant { fill: #1baca6; } .dot.great { fill: #5c8bb0; } .dot.missed { fill: #d95a86; }
+
+.evalrow { display: flex; gap: .4rem; align-items: stretch; }
+.evalrow .board { flex: 1; min-width: 0; width: auto; }
+.evalbar { position: relative; width: 24px; flex-shrink: 0; background: #3d3a37; border-radius: 4px; overflow: hidden;
+           outline: 1px solid rgb(0 0 0 / .35); outline-offset: -1px;
+           display: flex; flex-direction: column-reverse; }
+.evalbar.flipped { flex-direction: column; }
+.evalbar.waiting { opacity: .5; }
+#eval-fill { background: #fff; width: 100%; height: 50%; transition: height .3s; }
+#eval-text { position: absolute; left: 0; right: 0; top: 3px; text-align: center; font-size: .6rem; font-weight: 700;
+             color: #fff; mix-blend-mode: difference; }
+.evalbar.flipped #eval-text { top: auto; bottom: 3px; }
+table.summary { font-size: .85rem; margin: 0; }
+table.summary th { color: var(--muted); font-weight: 600; font-size: .75rem; }
+table.summary td:not(:first-child), table.summary th:not(:first-child) { text-align: center; }
+#eval-graph { width: 100%; height: 80px; border-radius: 6px; cursor: pointer; display: block; }
+.graph-back { fill: #302e2b; }
+.graph-area { fill: #e8e6e1; opacity: .92; }
+.graph-line { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.graph-mid { stroke: #8a8780; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.graph-now { stroke: #e8a33d; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dot.mistake { fill: #d98100; } .dot.blunder { fill: #ca3431; }
+.nav-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
+.board svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.buttons { grid-template-columns: repeat(2, 1fr); }
+#watch-actions { display: flex; flex-direction: column; gap: .5rem; }
+#watch-actions[hidden] { display: none; }
+#play-result { margin: 0; }
+dialog table { margin-bottom: 1rem; }
+kbd { background: var(--raised); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px;
+      padding: .05rem .4rem; font: .85rem ui-monospace, monospace; }
+.toggle small { color: var(--muted); }
+
+#mode-exit { position: fixed; top: .75rem; right: .75rem; z-index: 40; box-shadow: var(--shadow); background: var(--surface); }
+
+/* Focus mode: only the board, the clocks and the essential buttons */
+body.gameview.focus header, body.gameview.focus .captured { display: none; }
+body.gameview.focus main { padding-top: 1.2rem; }
+body.gameview.focus .table { width: min(100%, calc(100vh - 135px), 760px); }
+body.gameview.focus .panel { width: 250px; }
+@media (max-width: 820px) { body.gameview.focus .table, body.gameview.focus .panel { width: min(100%, 600px); } }
+body.gameview.focus :is(.moves, #review-report, #eval-graph, #review-speed, #review-again, #setup .muted),
+body.gameview.focus #review .panel > label.field, body.gameview.focus .chat p:not(:first-child) { display: none; }
+
+/* Theatre mode: a big board on a dark stage */
+body.gameview.theatre { --bg: #0b0b0d; --surface: #18181b; --raised: #232327; --text: #ececef; --muted: #9c9ca3;
+  --line: #34343a; --shadow: none; color-scheme: dark; background: var(--bg); }
+body.gameview.theatre header { display: none; }
+body.gameview.theatre main { max-width: none; padding: .8rem 1.25rem; }
+body.gameview.theatre .table { width: min(calc(100vw - 470px), calc(100vh - 135px)); max-width: none; }
+body.gameview.theatre .board { box-shadow: 0 0 60px rgb(0 0 0 / .8); }
+@media (max-width: 820px) {
+  body.gameview.theatre .table { width: min(100%, calc(100vh - 160px)); }
+  body.gameview.theatre .game { flex-direction: column; align-items: center; }
+}
+
+#review .table { position: sticky; top: .75rem; align-self: flex-start; }
+@media (max-width: 820px) { #review .table { position: static; } }
+.legend { font-size: .85rem; } .legend summary { cursor: pointer; color: var(--muted); }
+.legend p { margin: .5rem 0; line-height: 1.9; } .legend .badge { margin-right: .2rem; }
+
+/* conversion trainer */
+#trainer .row { display: flex; gap: .8rem; flex-wrap: wrap; margin: .6rem 0; }
+#trainer label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--muted); }
+#trainer label.check { flex-direction: row; align-items: center; gap: .4rem; margin: .6rem 0; }
+
+/* the explanation under the review board: always three lines, sized from the screen */
+#review-note { --line: clamp(1.15rem, 1.7vw, 1.6rem); font-size: clamp(.85rem, 1.15vw, 1.1rem); line-height: var(--line);
+               height: calc(var(--line) * 3); overflow: hidden; margin: 0 0 .6rem; }

@@ -20,6 +20,8 @@ struct SearchLimits {
     uint64_t nodes = 0;     // 0 = unlimited
     int64_t softTimeMs = 0; // do not start another iteration after this
     int64_t hardTimeMs = 0; // abort mid-search after this (0 = unlimited)
+    // Moves not to consider at the root, to find the best alternative to a move
+    std::vector<Move> excludeRoot;
 
     static SearchLimits fixedTime(int64_t ms) {
         SearchLimits limits;

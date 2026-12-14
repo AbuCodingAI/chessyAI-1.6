@@ -461,6 +461,15 @@ export class VariantGame {
     return this.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   }
 
+  // Plays a move written in SAN ("Nf3", "N@f3", "exd6", "O-O", "e8=Q+")
+  moveSan(text) {
+    const wanted = text.replace(/[+#!?]/g, '').replace('0-0-0', 'O-O-O').replace('0-0', 'O-O');
+    const found = this.legal().find(move => toSan(this.position, move, this.legal()).replace(/[+#]/g, '') === wanted);
+    if (!found) throw new Error(`illegal move ${text}`);
+    const d = this.describe(found);
+    return this.move({ from: d.from, to: d.to, promotion: d.promotion });
+  }
+
   undo() {
     if (!this.played.length) return null;
     this.position.unmake();

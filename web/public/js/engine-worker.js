@@ -2,6 +2,7 @@
 import { Chess } from '/vendor/chess.js';
 import { botById, OPENINGS } from './bots.js';
 import { chooseChockerMove } from './chocker.js';
+import { isQuiet } from './tactics.js';
 import { VariantGame } from './variants/rules.js';
 import { chooseVariantMove } from './variants/ai.js';
 
@@ -45,8 +46,8 @@ async function load() {
 const buffer = () => new Uint8Array(wasm.memory.buffer, wasm.buffer_address(), 1 << 20);
 
 // Best move and score (side to move) after `moves` from the start
-function search(moves, { depth = 0, nodes = 0, milliseconds = 0 }) {
-  const text = new TextEncoder().encode(`startpos\n${moves.join(' ')}`);
+function search(moves, { depth = 0, nodes = 0, milliseconds = 0 }, fen = 'startpos', avoid = []) {
+  const text = new TextEncoder().encode(`${fen}\n${moves.join(' ')}\n${avoid.join(' ')}`);
   buffer().set(text);
   const length = wasm.search_position(text.length, depth, nodes, milliseconds);
   const reply = new TextDecoder().decode(buffer().slice(0, length));
@@ -68,13 +69,14 @@ function openingMove(game) {
 }
 
 // Every legal move with its score, judged `depth` half-moves ahead
-function scoreMoves(game, moves, depth) {
+// `fen` is the position the moves start from, when it is not the usual one
+function scoreMoves(game, moves, depth, fen) {
   return game.moves({ verbose: true }).map(move => {
     game.move(move);
     let score;
     if (game.isCheckmate()) score = MATE;
     else if (game.isDraw()) score = 0;
-    else score = -search([...moves, uci(move)], { depth: Math.max(1, depth - 1) }).score;
+    else score = -search([...moves, uci(move)], { depth: Math.max(1, depth - 1) }, fen || 'startpos').score;
     game.undo();
     return { move: uci(move), score };
   });
@@ -82,10 +84,10 @@ function scoreMoves(game, moves, depth) {
 
 // A weaker player that still makes sensible moves: moves close to the best one
 // are picked at random, the closer the likelier.
-function casualMove(game, moves, { depth, spread, worst, book }) {
-  const opening = book && openingMove(game);
+function casualMove(game, moves, { depth, spread, worst, book }, fen) {
+  const opening = book && !fen && openingMove(game);
   if (opening) return uci(opening);
-  const scored = scoreMoves(game, moves, depth);
+  const scored = scoreMoves(game, moves, depth, fen);
   const best = Math.max(...scored.map(s => s.score));
   const mate = scored.find(s => s.score === MATE);
   if (mate) return mate.move;
@@ -95,30 +97,103 @@ function casualMove(game, moves, { depth, spread, worst, book }) {
   return (choices.find((_, i) => (roll -= weights[i]) <= 0) || choices[0]).move;
 }
 
-function chooseMove(botId, moves, timeLeft) {
-  const game = new Chess();
+function chooseMove(botId, moves, timeLeft, fen) {
+  const game = fen ? new Chess(fen) : new Chess();
   for (const m of moves) game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] });
   const bot = botById(botId);
 
   if (bot.id === 'randy') return { move: uci(pick(game.moves({ verbose: true }))) };
   if (bot.id === 'chocker') return chooseChockerMove(game, moves, { search, scoreMoves }, timeLeft);
   if (bot.id === 'antiguess') {
-    const scored = scoreMoves(game, moves, 3);
+    const scored = scoreMoves(game, moves, 3, fen);
     const worst = Math.min(...scored.map(s => s.score));
     return { move: pick(scored.filter(s => s.score === worst)).move };
   }
   if (bot.id === 'trashtalker') {
-    const scored = scoreMoves(game, moves, 3);
+    const scored = scoreMoves(game, moves, 3, fen);
     const best = Math.max(...scored.map(s => s.score));
     const bad = scored.filter(s => best - s.score >= 150);
     return { move: pick(bad.length ? bad : scored).move };
   }
-  if (bot.casual) return { move: casualMove(game, moves, bot.casual) };
+  if (bot.casual) return { move: casualMove(game, moves, bot.casual, fen) };
 
   const limit = { ...bot.search };
   // Do not lose on time in fast games
   if (timeLeft && limit.milliseconds) limit.milliseconds = Math.max(50, Math.min(limit.milliseconds, timeLeft * 30));
-  return { move: search(moves, limit).move };
+  return { move: search(moves, limit, fen || 'startpos').move };
+}
+
+// Scores every position of a game, for the review page. Each one is reported as
+// soon as it is ready: { index, score (side to move), best, second }. Where the move
+// played was the engine's choice, `second` is the best alternative: { score, move },
+// which shows whether that move was the only good one.
+// Each position gets the same amount of work (a number of nodes, not a time), so the
+// same game always gets the same grades.
+function analyse({ id, fen = 'startpos', moves, nodes }) {
+  wasm.new_game();
+  const game = fen === 'startpos' ? new Chess() : new Chess(fen);
+  for (let index = 0; index <= moves.length; index++) {
+    let item;
+    const legal = game.isGameOver() ? [] : game.moves({ verbose: true });
+    if (game.isGameOver()) item = { score: game.isCheckmate() ? -32000 : 0, best: null };
+    else if (legal.length === 1) {
+      // With one legal move the engine stops after a glance, so judge the position by what follows the move
+      const only = legal[0];
+      const uci = only.from + only.to + (only.promotion || '');
+      const next = new Chess(game.fen());
+      next.move(only);
+      let score;
+      if (next.isGameOver()) score = next.isCheckmate() ? 31999 : 0;
+      else {
+        const reply = search([...moves.slice(0, index), uci], { nodes }, fen).score;
+        // a mate is one move further away from here than from there
+        score = Math.abs(reply) >= 31700 ? -reply + Math.sign(reply) : -reply;
+      }
+      item = { score, best: uci, second: null };
+    } else {
+      const found = search(moves.slice(0, index), { nodes }, fen);
+      item = { score: found.score, best: found.move, second: null };
+      if (index < moves.length && moves[index] === found.move && found.score > -31000 && game.moves().length > 1) {
+        const other = search(moves.slice(0, index), { nodes: Math.max(20000, nodes / 2) }, fen, [found.move]);
+        if (other.move !== 'none' && other.move !== found.move) item.second = { score: other.score, move: other.move };
+      }
+    }
+    postMessage({ id, progress: { index, total: moves.length + 1, ...item } });
+    if (index < moves.length) game.move({ from: moves[index].slice(0, 2), to: moves[index].slice(2, 4), promotion: moves[index][4] });
+  }
+  postMessage({ id, finished: true });
+}
+
+// A position, reached by two weak sides playing each other, where `winner` is
+// clearly ahead by about `target` pawns and nothing is hanging, for the conversion
+// trainer. color: 'w' or 'b' to insist on that side being the one ahead.
+function generate({ target, color }) {
+  let window = [target * 100, target * 100 + 120];
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (attempt === 30) window = [window[0] * 0.8, window[1] + 100]; // be less picky
+    // `side` ends up ahead: the other side plays carelessly
+    const side = color || (attempt % 2 ? 'b' : 'w');
+    const careless = { depth: 1, spread: 260, worst: 800 };
+    const careful = { depth: 1, spread: 60, worst: 250 };
+    wasm.new_game();
+    const game = new Chess();
+    const moves = [];
+    for (let ply = 0; ply < 80 && !game.isGameOver(); ply++) {
+      const book = ply < 8 ? openingMove(game) : null;
+      const next = book ? uci(book) : casualMove(game, moves, game.turn() === side ? careful : careless);
+      game.move({ from: next.slice(0, 2), to: next.slice(2, 4), promotion: next[4] });
+      moves.push(next);
+      // only positions where the side that is ahead is to move, so the trainer starts with your move
+      if (ply < 12 || game.isGameOver() || game.isCheck() || game.turn() !== side) continue;
+      const { score } = search(moves, { nodes: 12000 });
+      if (score > window[1] + 250) break; // already lopsided: start another game
+      if (score >= window[0] && score <= window[1] && isQuiet(game)) {
+        const confirmed = search(moves, { nodes: 60000 }).score;
+        if (confirmed >= window[0] - 30 && confirmed <= window[1] + 60) return { fen: game.fen(), advantage: confirmed, winner: side };
+      }
+    }
+  }
+  throw new Error('Could not find a suitable position. Please try again.');
 }
 
 function variantMove(variant, botId, moves, timeLeft) {
@@ -134,13 +209,29 @@ ready.catch(() => {}); // reported when a standard game asks for a move
 
 onmessage = async ({ data }) => {
   try {
+    if (data.analyse) {
+      await ready;
+      analyse(data);
+      return;
+    }
+    if (data.evaluate) {
+      await ready;
+      const found = search(data.moves, { nodes: data.nodes }, data.fen);
+      postMessage({ id: data.id, score: found.score, best: found.move });
+      return;
+    }
+    if (data.generate) {
+      await ready;
+      postMessage({ id: data.id, position: generate(data) });
+      return;
+    }
     if (data.variant) {
       postMessage({ id: data.id, ...variantMove(data.variant, data.bot, data.moves, data.timeLeft) });
       return;
     }
     await ready;
     if (data.newGame) wasm.new_game();
-    postMessage({ id: data.id, ...chooseMove(data.bot, data.moves, data.timeLeft) });
+    postMessage({ id: data.id, ...chooseMove(data.bot, data.moves, data.timeLeft, data.fen) });
   } catch (error) {
     postMessage({ id: data.id, error: error.message });
   }

@@ -436,6 +436,10 @@ int Search::negamax(Board& board, int depth, int ply, int alpha, int beta, bool 
         const bool quiet = !board.isCapture(move) && move.promotion == PieceType::NONE;
         const int moveHistory = quiet ? quietScore(board, move, ply) : 0;
 
+        if (root && std::find(limits.excludeRoot.begin(), limits.excludeRoot.end(), move) != limits.excludeRoot.end()) {
+            continue;
+        }
+
         // Shallow pruning, once a non-losing line exists
         if (!root && !seenBefore && best > -SCORE_MATE_BOUND) {
             if (quiet) {

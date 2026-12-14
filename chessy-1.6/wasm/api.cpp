@@ -43,15 +43,17 @@ EXPORT(new_game) void newGame() {
 }
 
 // The buffer holds a FEN (or "startpos") on the first line and the moves played
-// since, in UCI notation, on the second. Writes "move score" (centipawns for the
+// since, in UCI notation, on the second. An optional third line lists moves the
+// search must not choose, to find the best alternative. Writes "move score" (centipawns for the
 // side to move), or "none" when there is no legal move, and returns its length.
 // A limit of 0 means no limit.
 EXPORT(search_position) int searchPosition(int length, int depth, int nodes, int milliseconds) {
     if (!search) return reply("error no network");
     std::istringstream input(std::string(buffer, length));
-    std::string fen, moves, text;
+    std::string fen, moves, excluded, text;
     std::getline(input, fen);
     std::getline(input, moves);
+    std::getline(input, excluded);
 
     Board board;
     if (fen != "startpos" && !board.fromFEN(fen)) return reply("error bad position");
@@ -63,6 +65,12 @@ EXPORT(search_position) int searchPosition(int length, int depth, int nodes, int
     }
 
     SearchLimits limits;
+    std::istringstream skip(excluded);
+    while (skip >> text) {
+        Move move;
+        if (!movegen::parseUci(board, text, move)) return reply("error illegal move " + text);
+        limits.excludeRoot.push_back(move);
+    }
     if (depth > 0) limits.depth = depth;
     if (nodes > 0) limits.nodes = nodes;
     if (milliseconds > 0) limits.softTimeMs = limits.hardTimeMs = milliseconds;

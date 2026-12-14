@@ -19,6 +19,37 @@ export function pieceElement(piece) {
   return element;
 }
 
+// Arrows are drawn on a layer of their own over the squares, 8 x 8 units
+function arrowLayer(arrows, orientation) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const layer = document.createElementNS(NS, 'svg');
+  layer.setAttribute('viewBox', '0 0 8 8');
+  layer.setAttribute('class', 'arrows');
+  layer.setAttribute('aria-hidden', 'true');
+  const centre = name => {
+    const file = FILES.indexOf(name[0]), rank = Number(name[1]) - 1;
+    return orientation === 'w' ? [file + 0.5, 7 - rank + 0.5] : [7 - file + 0.5, rank + 0.5];
+  };
+  for (const { from, to, color = '#15781b' } of arrows) {
+    const [x1, y1] = centre(from), [x2, y2] = centre(to);
+    const length = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / length, uy = (y2 - y1) / length;
+    const head = 0.42, wing = 0.26;
+    const bx = x2 - ux * head, by = y2 - uy * head; // where the head starts
+    const shaft = document.createElementNS(NS, 'line');
+    shaft.setAttribute('x1', x1 + ux * 0.2); shaft.setAttribute('y1', y1 + uy * 0.2);
+    shaft.setAttribute('x2', bx); shaft.setAttribute('y2', by);
+    shaft.setAttribute('stroke', color); shaft.setAttribute('stroke-width', '0.17'); shaft.setAttribute('stroke-linecap', 'round');
+    const tip = document.createElementNS(NS, 'polygon');
+    tip.setAttribute('points', `${x2},${y2} ${bx - uy * wing},${by + ux * wing} ${bx + uy * wing},${by - ux * wing}`);
+    tip.setAttribute('fill', color);
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('opacity', '0.8');
+    group.append(shaft, tip);
+    layer.append(group);
+  }
+  return layer;
+}
+
 export class Board {
   // onMove(move) receives { from, to, promotion } for a legal move. In
   // crazyhouse `from` may be "@n": a piece dropped from the pocket.
@@ -40,7 +71,8 @@ export class Board {
   }
 
   // view: { game, orientation: 'w'|'b', movable: 'w'|'b'|'both'|null,
-  //         lastMove: {from,to}|null, hint: square|null, alwaysAsk: bool }
+  //         lastMove: {from,to}|null, hint: square|null, alwaysAsk: bool,
+  //         arrows: [{from, to, color}], badges: [{square, kind, text, title}] }
   show(view) {
     const moved = view.lastMove && this.view &&
       (this.view.lastMove?.to !== view.lastMove.to || this.view.lastMove?.from !== view.lastMove.from);
@@ -61,7 +93,7 @@ export class Board {
   }
 
   render() {
-    const { game, orientation, lastMove, hint } = this.view;
+    const { game, orientation, lastMove, hint, badges = [] } = this.view;
     const targets = this.selected ? this.targets(this.selected).map(m => m.to) : [];
     const king = game.isCheck() ?
       game.board().flat().find(p => p && p.type === 'k' && p.color === game.turn()).square : null;
@@ -86,6 +118,11 @@ export class Board {
         square.classList.toggle('hint', hint === name);
         if (settings.hintsEnabled && targets.includes(name)) square.classList.add(piece ? 'capture' : 'target');
         if (piece) square.append(pieceElement(piece));
+        // A small round mark in the corner, such as the grade of the move just played
+        for (const badge of badges.filter(b => b.square === name)) {
+          square.append(Object.assign(document.createElement('span'),
+            { className: `mark kind-${badge.kind}`, textContent: badge.text, title: badge.title ?? '' }));
+        }
         if (settings.coordinates) {
           if (row === 7) square.insertAdjacentHTML('beforeend', `<i class="file">${FILES[file]}</i>`);
           if (column === 0) square.insertAdjacentHTML('beforeend', `<i class="rank">${rank + 1}</i>`);
@@ -94,6 +131,7 @@ export class Board {
       }
     }
     this.element.replaceChildren(...squares);
+    if (this.view.arrows?.length) this.element.append(arrowLayer(this.view.arrows, orientation));
     if (focused) this.square(focused)?.focus({ preventScroll: true });
     this.onSelect?.(this.selected);
   }

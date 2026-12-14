@@ -14,6 +14,8 @@ export const settings = read('chessSettings', {
   soundEnabled: true, hintsEnabled: true, theme: 'classic', pieceStyle: 'classic',
   darkMode: window.matchMedia?.('(prefers-color-scheme: dark)').matches || false,
   coordinates: true, animations: true, autoPromote: 'queen',
+  focusMode: false, theatreMode: false, volume: 0.6, autoFlip: false, showCaptured: true,
+  highlightLast: true, confirmResign: true, notifyTurn: true,
 });
 export const profile = read('chessProfile', {
   username: 'ChessPlayer', avatar: '👤', memberSince: new Date().getFullYear(),
@@ -28,6 +30,28 @@ export const puzzleStats = read('chessPuzzles', {
 });
 export const lessons = read('lessonProgress', { completed: [] });
 export const unlocked = read('chessAchievements', []);
+export const history = read('chessHistory', []); // finished games, newest first
+
+// A game finished on this site, kept so it can be reviewed later
+export function addHistory(game) {
+  history.unshift(game);
+  history.length = Math.min(history.length, 40);
+  localStorage.setItem('chessHistory', JSON.stringify(history));
+}
+
+// Hand-over between pages: a game that the review page should open
+export const pending = { review: null };
+
+// The game in progress, so closing the tab does not lose it
+export const resume = {
+  load: () => { try { return JSON.parse(localStorage.getItem('chessResume')); } catch { return null; } },
+  save: data => localStorage.setItem('chessResume', JSON.stringify(data)),
+  clear: () => localStorage.removeItem('chessResume'),
+};
+export const remembered = {
+  load: () => { try { return JSON.parse(localStorage.getItem('chessChoice')) || {}; } catch { return {}; } },
+  save: data => localStorage.setItem('chessChoice', JSON.stringify(data)),
+};
 
 export function save() {
   localStorage.setItem('chessSettings', JSON.stringify(settings));
@@ -91,7 +115,7 @@ export function sound(kind) {
     const gain = audio.createGain();
     oscillator.frequency.value = frequency;
     oscillator.type = 'triangle';
-    gain.gain.setValueAtTime(0.12, audio.currentTime);
+    gain.gain.setValueAtTime(0.2 * (settings.volume ?? 0.6), audio.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + length);
     oscillator.connect(gain).connect(audio.destination);
     oscillator.start();

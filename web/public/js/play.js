@@ -1,11 +1,14 @@
 // The Play page: setting up a game, the clocks, the opponent and the result.
 import { Chess } from '/vendor/chess.js';
-import { Board, pieceElement } from './board.js';
+import { Board } from './board.js';
+import { fillPocket } from './pockets.js';
 import { BOTS, botById } from './bots.js';
 import * as engine from './engine.js';
 import { VariantGame, VARIANTS } from './variants/rules.js';
 import { enraged, taunt } from './chocker.js';
-import { stats, profile, save, sound, checkAchievements } from './store.js';
+import { buildPgn } from './pgn.js';
+import { copyText, notifyTurn, toggleMode } from './modes.js';
+import { stats, profile, settings, save, sound, checkAchievements, addHistory, pending, resume, remembered } from './store.js';
 
 const $ = id => document.getElementById(id);
 // seconds, increment, rating the game counts towards
@@ -24,6 +27,7 @@ const ROASTS = [
   "I'm actually winning. The evaluation is wrong.", 'This is exactly where I want to be. Trust the process.',
 ];
 const pick = list => list[Math.floor(Math.random() * list.length)];
+const other = color => color === 'w' ? 'b' : 'w';
 
 let board;
 let match = null;
@@ -60,17 +64,35 @@ export function initPlay() {
   for (const button of document.querySelectorAll('[data-color]')) {
     button.onclick = () => { choice.color = button.dataset.color; showChoice(); };
   }
-  $('time').onchange = () => { choice.time = $('time').value; };
+  $('time').onchange = () => { choice.time = $('time').value; showChoice(); };
   $('start').onclick = () => start();
   $('undo').onclick = undo;
   $('resign').onclick = resign;
-  $('flip').onclick = () => { match.orientation = match.orientation === 'w' ? 'b' : 'w'; update(); };
+  $('flip').onclick = () => { match.orientation = other(match.orientation); update(); };
   $('leave').onclick = leave;
   $('rematch').onclick = () => start();
   $('fullscreen').onclick = () => document.fullscreenElement ?
     document.exitFullscreen() : $('game').requestFullscreen?.();
+  $('theatre').onclick = () => toggleMode('theatreMode');
+  $('focus').onclick = () => toggleMode('focusMode');
+  $('review-game').onclick = reviewGame;
+  $('copy-pgn').onclick = async () => {
+    $('copy-pgn').textContent = (await copyText(pgn())) ? 'Copied!' : 'Could not copy';
+    setTimeout(() => { $('copy-pgn').textContent = 'Copy PGN'; }, 1500);
+  };
+  $('resume-go').onclick = resumeGame;
+  $('resume-drop').onclick = () => { resume.clear(); $('resume').hidden = true; };
+
+  // Things remembered from last time
+  const last = remembered.load();
+  if (last.variant === 'standard' || last.variant in VARIANTS) choice.variant = last.variant;
+  if (['w', 'b', 'random'].includes(last.color)) choice.color = last.color;
+  if (last.time in TIMES) choice.time = last.time;
+  const wanted = [LOCAL, ...BOTS].find(bot => bot.id === last.opponent);
+  choice.opponent = wanted && offers(wanted, choice.variant) ? wanted.id : choice.variant === 'standard' ? 'easy' : 'v-easy';
   showChoice();
   preview();
+  offerResume();
 }
 
 function showChoice() {
@@ -79,9 +101,8 @@ function showChoice() {
     b.setAttribute('aria-pressed', b.dataset.bot === choice.opponent);
     b.hidden = !offers([LOCAL, ...BOTS].find(bot => bot.id === b.dataset.bot), choice.variant);
   }
-  for (const b of document.querySelectorAll('[data-variant]')) {
-    b.setAttribute('aria-pressed', b.dataset.variant === choice.variant);
-  }
+  for (const b of document.querySelectorAll('[data-variant]')) b.setAttribute('aria-pressed', b.dataset.variant === choice.variant);
+  for (const b of document.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', b.dataset.color === choice.color);
   // Randy joins the main list when it is the only extra opponent
   const randy = document.querySelector('[data-bot="randy"]');
   if (standard) $('fun-bots').prepend(randy);
@@ -89,10 +110,11 @@ function showChoice() {
   $('fun-title').hidden = !standard;
   $('variant-rules').textContent = standard ? '' : VARIANTS[choice.variant];
   $('variant-rules').hidden = standard;
-  for (const b of document.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', b.dataset.color === choice.color);
+  $('time').value = choice.time;
   const bot = botById(choice.opponent);
   $('bot-blurb').textContent = bot ? bot.blurb + (bot.rating ? ' Rated games.' : '') : 'Pass the device between moves.';
   $('color-field').hidden = !bot;
+  remembered.save(choice);
 }
 
 // An idle board behind the setup panel
@@ -110,35 +132,87 @@ function preview() {
 function start() {
   engine.stop();
   clearInterval(timer);
+  resume.clear();
   const bot = botById(choice.opponent);
   const { variant } = choice;
   const human = !bot ? 'w' : choice.color === 'random' ? pick(['w', 'b']) : choice.color;
   const [seconds, increment, category] = TIMES[choice.time];
-  match = {
+  begin({
     game: newGame(variant), variant, bot, human, orientation: human, increment, category,
     // Mystery picks its real strength once per game
     plays: bot?.id === 'mystery' ? pick(['noob', 'beginner', 'easy', 'medium', 'hard']) : bot?.id,
     clocks: seconds ? { w: seconds, b: seconds } : null,
-    tick: performance.now(), over: null, thinking: false, tookBack: false, fresh: true,
-  };
+    tookBack: false,
+  });
+}
+
+// Shows a game that is ready to play (new, or restored)
+function begin(fields) {
+  match = { tick: performance.now(), over: null, thinking: false, fresh: true, viewPly: null, ...fields };
   $('setup').hidden = true;
   $('match').hidden = false;
   $('result').hidden = true;
+  $('resume').hidden = true;
   $('chat').replaceChildren();
   if (match.clocks) timer = setInterval(tick, 200);
   update();
-  if (bot && human === 'b') botTurn();
+  if (match.bot && match.game.turn() !== match.human && !match.over) botTurn();
 }
 
 function leave() {
   if (match && !match.over && match.game.history().length > 1 && !confirm('Abandon this game?')) return;
   engine.stop();
   clearInterval(timer);
+  resume.clear();
   match = null;
   $('setup').hidden = false;
   $('match').hidden = true;
   preview();
 }
+
+// ---------- a game left unfinished ----------
+
+function saveResume() {
+  if (!match || match.over || !match.game.history().length) return;
+  resume.save({
+    variant: match.variant, bot: match.bot?.id ?? null, plays: match.plays, human: match.human,
+    orientation: match.orientation, increment: match.increment, category: match.category,
+    clocks: match.clocks, tookBack: match.tookBack, moves: match.game.history({ verbose: true }).map(m => m.lan),
+  });
+}
+
+function offerResume() {
+  const saved = resume.load();
+  if (!saved?.moves?.length) return;
+  const bot = botById(saved.bot);
+  $('resume-text').textContent = `${bot ? `Game against ${bot.name}` : 'Two-player game'} · ${saved.moves.length} moves played`;
+  $('resume').hidden = false;
+}
+
+function resumeGame() {
+  const saved = resume.load();
+  const bot = botById(saved?.bot);
+  if (!saved || (saved.bot && !bot)) { resume.clear(); $('resume').hidden = true; return; }
+  try {
+    const game = newGame(saved.variant);
+    for (const uci of saved.moves) playUci(game, uci);
+    choice.variant = saved.variant;
+    begin({
+      game, variant: saved.variant, bot, human: saved.human, orientation: saved.orientation, increment: saved.increment,
+      category: saved.category, plays: saved.plays, clocks: saved.clocks, tookBack: saved.tookBack,
+    });
+  } catch {
+    resume.clear();
+    $('resume').hidden = true;
+  }
+}
+
+function playUci(game, uci) {
+  if (uci[1] === '@') return game.move({ from: `@${uci[0].toLowerCase()}`, to: uci.slice(2) });
+  return game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+}
+
+// ---------- playing ----------
 
 function humanMove(move) {
   if (!match || match.over) return;
@@ -152,17 +226,19 @@ function play(move) {
   const mover = game.turn();
   const calm = isChocker() && !enraged(game, other(match.human));
   const made = game.move(move);
+  match.viewPly = null;
   if (match.clocks && game.history().length > 1) match.clocks[mover] += match.increment;
   sound(game.isCheck() ? 'check' : made.captured ? 'capture' : 'move');
   if (calm && mover === match.human && enraged(game, other(match.human))) say(taunt('rage'));
+  if (settings.autoFlip && !match.bot) match.orientation = game.turn();
   const end = outcome(game);
   if (end) finish(end.winner, end.reason);
   else if (match.clocks && match.clocks[game.turn()] <= 0) finish(mover, 'time');
+  else saveResume();
   update();
   return made;
 }
 
-const other = color => color === 'w' ? 'b' : 'w';
 const isChocker = () => match.bot?.id === 'chocker';
 
 // null while the game goes on, otherwise { winner: 'w' | 'b' | null, reason }
@@ -206,6 +282,7 @@ async function botTurn() {
   const made = play(uci[1] === '@' ?
     { from: `@${uci[0].toLowerCase()}`, to: uci.slice(2) } :
     { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  notifyTurn('Your move');
   if (reply.taunt) {
     say(`${made.san}  (${reply.evaluation})  ${reply.taunt}`);
     update();
@@ -221,6 +298,7 @@ function undo() {
   if (current.thinking) engine.stop();
   current.thinking = false;
   current.fresh = true;
+  current.viewPly = null;
   settleClock();
   if (!current.bot) current.game.undo();
   else {
@@ -230,15 +308,17 @@ function undo() {
     do current.game.undo(); while (current.game.turn() !== current.human);
     current.tookBack = true;
   }
+  saveResume();
   update();
 }
 
 function resign() {
-  if (!match || match.over || !confirm('Resign this game?')) return;
+  if (!match || match.over) return;
+  if (settings.confirmResign && !confirm('Resign this game?')) return;
   const loser = match.bot ? match.human : match.game.turn();
   engine.stop();
   match.thinking = false;
-  finish(loser === 'w' ? 'b' : 'w', 'resignation');
+  finish(other(loser), 'resignation');
   update();
 }
 
@@ -266,10 +346,44 @@ function tick() {
   } else showClocks();
 }
 
+// ---------- the end ----------
+
+const RESULT = { w: '1-0', b: '0-1' };
+
+function headers() {
+  const { bot } = match;
+  const names = {
+    w: bot ? (match.human === 'w' ? profile.username : bot.name) : 'White',
+    b: bot ? (match.human === 'b' ? profile.username : bot.name) : 'Black',
+  };
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
+  return { White: names.w, Black: names.b, Date: date, Event: `Game against ${bot ? bot.name : 'a friend'}` };
+}
+
+function pgn() {
+  const winner = match.over?.winner;
+  const result = match.over ? (winner ? RESULT[winner] : '1/2-1/2') : '*';
+  return buildPgn({ headers: headers(), sans: match.game.history(), result, variant: match.variant });
+}
+
+function gameRecord() {
+  const winner = match.over.winner;
+  return {
+    variant: match.variant, headers: headers(), result: winner ? RESULT[winner] : '1/2-1/2',
+    ucis: match.game.history({ verbose: true }).map(m => m.lan), source: 'This site',
+  };
+}
+
+function reviewGame() {
+  pending.review = gameRecord();
+  location.hash = '#review';
+}
+
 // winner: 'w', 'b' or null for a draw
 function finish(winner, reason) {
   match.over = { winner, reason };
   clearInterval(timer);
+  resume.clear();
   sound('end');
   const { bot, human } = match;
   let title = winner ? `${winner === 'w' ? 'White' : 'Black'} wins` : 'Draw';
@@ -296,6 +410,7 @@ function finish(winner, reason) {
     if (bot.id === 'trashtalker') say(score === 1 ? '💬 I DEMAND A REMATCH!' : '💬 Too easy. As expected of 3400 Elo.');
     if (score === 1) celebrate();
   }
+  if (match.game.history().length >= 2) addHistory({ id: Date.now(), ...gameRecord() });
   $('result-title').textContent = title;
   $('result-detail').textContent = detail;
   $('result').hidden = false;
@@ -320,8 +435,10 @@ function say(text) {
   while ($('chat').children.length > 4) $('chat').lastChild.remove();
 }
 
+// ---------- what is on screen ----------
+
 function showClocks() {
-  for (const [side, color] of [['bottom', match.orientation], ['top', match.orientation === 'w' ? 'b' : 'w']]) {
+  for (const [side, color] of [['bottom', match.orientation], ['top', other(match.orientation)]]) {
     const clock = $(`${side}-clock`);
     if (!match.clocks) { clock.textContent = ''; continue; }
     const left = Math.max(0, match.clocks[color]);
@@ -332,39 +449,58 @@ function showClocks() {
   }
 }
 
+// The position at an earlier move, for looking back while the game goes on
+function positionAt(ply) {
+  const moves = match.game.history({ verbose: true });
+  if (match.variant === 'standard') return new Chess(ply ? moves[ply - 1].after : undefined);
+  const earlier = new VariantGame(match.variant);
+  for (const move of moves.slice(0, ply)) earlier.moveUci(move.lan);
+  return earlier;
+}
+
+function step(delta) {
+  const total = match.game.history().length;
+  const now = Math.max(0, Math.min(total, (match.viewPly ?? total) + delta));
+  match.viewPly = now === total ? null : now;
+  update();
+}
+
 export function update() {
   if (!match) { preview(); return; }
-  const { game, bot, human, over, thinking } = match;
+  const { bot, human, over, thinking, variant, game } = match;
   const history = game.history({ verbose: true });
-  const last = history.at(-1);
-  const { variant } = match;
+  const viewing = match.viewPly !== null;
+  const shown = viewing ? positionAt(match.viewPly) : game;
+  match.shown = shown;
+  const last = history[(match.viewPly ?? history.length) - 1];
   $('game').classList.toggle('pockets', variant === 'crazyhouse');
   $('game').classList.toggle('rage', isChocker() && enraged(game, other(human)));
   board.show({
-    game, orientation: match.orientation, lastMove: last ? { from: last.from, to: last.to } : null,
-    movable: over || thinking ? null : bot ? human : 'both',
+    game: shown, orientation: match.orientation,
+    lastMove: last && settings.highlightLast ? { from: last.from, to: last.to } : null,
+    movable: over || thinking || viewing ? null : bot ? human : 'both',
     alwaysAsk: variant === 'antichess', // a queen is rarely the best choice there
   });
 
   const lost = { w: [], b: [] }; // pieces each colour has lost
-  for (const move of history) if (move.captured) lost[move.color === 'w' ? 'b' : 'w'].push(move.captured);
-  const material = color => game.board().flat().reduce((sum, p) => sum + (p?.color === color ? VALUES[p.type] : 0), 0);
-  for (const [side, color] of [['bottom', match.orientation], ['top', match.orientation === 'w' ? 'b' : 'w']]) {
-    const other = color === 'w' ? 'b' : 'w';
+  for (const move of history.slice(0, match.viewPly ?? history.length)) if (move.captured) lost[other(move.color)].push(move.captured);
+  const material = color => shown.board().flat().reduce((sum, p) => sum + (p?.color === color ? VALUES[p.type] : 0), 0);
+  for (const [side, color] of [['bottom', match.orientation], ['top', other(match.orientation)]]) {
     $(`${side}-name`).textContent = bot ? (color === human ? profile.username : `${bot.icon} ${bot.name}`) :
       color === 'w' ? 'White' : 'Black';
     // Crazyhouse shows pockets instead; piece values mean nothing in antichess
-    const ahead = variant === 'antichess' ? 0 : material(color) - material(other);
-    const symbols = lost[other].sort((a, b) => VALUES[b] - VALUES[a])
+    const ahead = variant === 'antichess' ? 0 : material(color) - material(other(color));
+    const symbols = lost[other(color)].sort((a, b) => VALUES[b] - VALUES[a])
       .map(type => ({ p: '♟︎', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' })[type]).join('');
-    let note = variant === 'crazyhouse' ? '' : symbols + (ahead > 0 ? ` +${ahead}` : '');
-    if (variant === 'threecheck') note = `checks ${game.checks(color)}/3  ${note}`;
+    let note = variant === 'crazyhouse' || !settings.showCaptured ? '' : symbols + (ahead > 0 ? ` +${ahead}` : '');
+    if (variant === 'threecheck') note = `checks ${shown.checks(color)}/3  ${note}`;
     $(`${side}-captured`).textContent = note;
   }
   showClocks();
 
-  const forced = variant === 'antichess' && !over && game.moves({ verbose: true }).every(m => m.captured);
+  const forced = variant === 'antichess' && !over && !viewing && game.moves({ verbose: true }).every(m => m.captured);
   $('status').textContent = over ? $('result-title').textContent :
+    viewing ? `Move ${match.viewPly} of ${history.length} · press End to return` :
     thinking ? `${bot.name} is thinking…` :
     `${bot ? 'Your' : game.turn() === 'w' ? "White's" : "Black's"} move` +
     `${game.isCheck() ? ' · check!' : ''}${forced ? ' · you must capture' : ''}`;
@@ -373,8 +509,17 @@ export function update() {
     if (i % 2 === 0) rows.push(`${i / 2 + 1}.`);
     rows.push(san);
   });
-  $('moves').replaceChildren(...rows.map(text => Object.assign(document.createElement('span'), { textContent: text })));
-  $('moves').scrollTop = $('moves').scrollHeight;
+  $('moves').replaceChildren(...rows.map((text, i) => {
+    const cell = Object.assign(document.createElement('span'), { textContent: text });
+    if (i % 3) { // a move rather than a move number
+      const ply = 2 * Math.floor(i / 3) + (i % 3);
+      cell.className = 'ply';
+      cell.classList.toggle('current', ply === (match.viewPly ?? history.length));
+      cell.onclick = () => { match.viewPly = ply === history.length ? null : ply; update(); };
+    }
+    return cell;
+  }));
+  $('moves').querySelector('.current')?.scrollIntoView({ block: 'nearest' });
   $('undo').disabled = !!over || !history.some(m => !bot || m.color === human);
   $('resign').disabled = !!over;
   $('leave').textContent = over ? 'New opponent' : 'Quit';
@@ -388,29 +533,23 @@ function showPockets(selected) {
     holder.hidden = !drops;
     if (!drops) continue;
     const color = (side === 'bottom') === (match.orientation === 'w') ? 'w' : 'b';
-    const buttons = Object.entries(match.game.pocket(color)).filter(([, count]) => count).map(([type, count]) => {
-      const button = document.createElement('button');
-      const piece = pieceElement({ color, type });
-      button.append(piece, Object.assign(document.createElement('b'), { textContent: count }));
-      button.dataset.pocket = color + type;
-      button.setAttribute('aria-label', `${count} ${color === 'w' ? 'white' : 'black'} ${type} in pocket`);
-      const usable = board.canMove(`@${type}`) && match.game.turn() === color;
-      button.disabled = !usable;
-      button.setAttribute('aria-pressed', usable && selected === `@${type}`);
-      button.onpointerdown = event => board.pressPocket(type, piece, event);
-      button.onclick = event => { if (!event.detail) board.selectPocket(type); }; // keyboard
-      return button;
+    const game = match.shown || match.game;
+    fillPocket(holder, game, color, {
+      selected, usable: board.canMove('@p') && game.turn() === color,
+      press: (type, piece, event) => board.pressPocket(type, piece, event),
+      key: type => board.selectPocket(type),
     });
-    const focused = document.activeElement?.dataset?.pocket;
-    holder.replaceChildren(...buttons);
-    buttons.find(b => b.dataset.pocket === focused)?.focus({ preventScroll: true });
   }
 }
 
 export function playKey(key) {
   if (!match) return;
   if (key === 'u') undo();
-  if (key === 'f') $('fullscreen').click();
+  else if (key === 'f') $('fullscreen').click();
+  else if (key === 'arrowleft') step(-1);
+  else if (key === 'arrowright') step(1);
+  else if (key === 'home') step(-1e6);
+  else if (key === 'end') step(1e6);
 }
 
 // For tests and the curious: the current position
