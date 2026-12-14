@@ -27,9 +27,10 @@ function route() {
   applyModes();
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `${name}-view`;
   for (const link of document.querySelectorAll('nav a')) {
-    if (link.hash === `#${name}`) link.setAttribute('aria-current', 'page');
+    if (link.hash === `#${name === 'live' ? 'play' : name}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  for (const tab of document.querySelectorAll('.modeswitch a')) tab.setAttribute('aria-selected', String(tab.dataset.mode === name));
   VIEWS[name]?.(rest.join('/'));
   window.scrollTo(0, 0);
 }

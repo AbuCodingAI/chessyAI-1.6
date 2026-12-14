@@ -45,7 +45,19 @@ export function winPercent(score) {
 }
 
 // 0-100 for a move that cost `loss` points of winning chance
-export const moveAccuracy = loss => clamp(103.1668 * Math.exp(-0.04354 * loss) - 3.1669, 0, 100);
+export const moveAccuracy = loss => clamp(103.1668 * Math.exp(-0.06 * loss) - 3.1669, 0, 100);
+
+// A whole game's accuracy for one side, from its notes. Book moves, forced moves and moves in a
+// position that was already hopeless say little, so they are left out; and because one awful
+// move should hurt more than several good ones help, the average of the plain and the harmonic
+// mean is used (the harmonic mean is dragged down by low scores).
+export function gameAccuracy(notes) {
+  const rated = notes.filter(n => n.kind !== 'book' && n.kind !== 'forced' && !n.hopeless);
+  if (!rated.length) return null;
+  const plain = rated.reduce((sum, n) => sum + n.accuracy, 0) / rated.length;
+  const harmonic = rated.length / rated.reduce((sum, n) => sum + 1 / Math.max(n.accuracy, 1), 0);
+  return (plain + harmonic) / 2;
+}
 
 // "+0.3", "-1.2" or "#3", for a score from White's point of view
 export function showScore(score) {
@@ -103,7 +115,7 @@ export function classify(move, before, after, facts = {}) {
   }
 
   return {
-    kind, loss, cp, accuracy: moveAccuracy(loss), onlyMove,
+    kind, loss, cp, accuracy: moveAccuracy(loss), onlyMove, hopeless: wpBest < 3,
     best: before.best, bestScore, played, second: before.second ?? null,
   };
 }
@@ -117,9 +129,9 @@ export function annotate(items, moves, facts = []) {
 // and forced moves say nothing about strength). Null until there are enough moves.
 const RATING_CURVE = [[40, 100], [60, 500], [70, 800], [80, 1300], [85, 1650], [90, 2000], [94, 2400], [97, 2800], [100, 3200]];
 export function performanceRating(notes) {
-  const played = notes.filter(n => n.kind !== 'book' && n.kind !== 'forced');
-  if (played.length < 8) return null;
-  const accuracy = played.reduce((sum, n) => sum + n.accuracy, 0) / played.length;
+  const rated = notes.filter(n => n.kind !== 'book' && n.kind !== 'forced' && !n.hopeless);
+  if (rated.length < 6) return null;
+  const accuracy = gameAccuracy(notes);
   for (let i = 1; i < RATING_CURVE.length; i++) {
     const [a1, r1] = RATING_CURVE[i - 1], [a2, r2] = RATING_CURVE[i];
     if (accuracy <= a2) return Math.round((r1 + (Math.max(accuracy, a1) - a1) / (a2 - a1) * (r2 - r1)) / 50) * 50;
@@ -136,7 +148,7 @@ export function summarize(notes, moves) {
     for (const note of mine) counts[note.kind]++;
     result[color] = {
       performance: performanceRating(mine),
-      accuracy: mine.length ? mine.reduce((sum, n) => sum + n.accuracy, 0) / mine.length : null,
+      accuracy: gameAccuracy(mine),
       counts,
     };
   }

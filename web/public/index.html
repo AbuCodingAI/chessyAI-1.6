@@ -14,7 +14,6 @@
     <a class="logo" href="#play"><img src="/favicon.svg" alt="" width="28" height="28"> Chessy</a>
     <nav>
       <a href="#play">Play</a>
-      <a href="#live">Live</a>
       <a href="#review">Review</a>
       <a href="#puzzles">Puzzles</a>
       <a href="#learn">Learn</a>
@@ -26,6 +25,10 @@
 
   <main>
     <section class="view" id="play-view">
+      <div class="modeswitch" role="tablist" aria-label="Where to play">
+        <a href="#play" role="tab" data-mode="play">Against Chessy</a>
+        <a href="#live" role="tab" data-mode="live">Live on Lichess</a>
+      </div>
       <div class="game" id="game">
         <div class="table">
           <div class="player">
@@ -112,6 +115,10 @@
     </section>
 
     <section class="view" id="live-view" hidden>
+      <div class="modeswitch" role="tablist" aria-label="Where to play">
+        <a href="#play" role="tab" data-mode="play">Against Chessy</a>
+        <a href="#live" role="tab" data-mode="live">Live on Lichess</a>
+      </div>
       <div class="game" id="live-game">
         <div class="table">
           <div class="player">

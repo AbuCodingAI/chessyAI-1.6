@@ -340,3 +340,10 @@ body.gameview.theatre .board { box-shadow: 0 0 60px rgb(0 0 0 / .8); }
 /* the explanation under the review board: always three lines, sized from the screen */
 #review-note { --line: clamp(1.15rem, 1.7vw, 1.6rem); font-size: clamp(.85rem, 1.15vw, 1.1rem); line-height: var(--line);
                height: calc(var(--line) * 3); overflow: hidden; margin: 0 0 .6rem; }
+
+/* Play and Live share one place in the menu; this switches between them */
+.modeswitch { display: flex; gap: .3rem; justify-content: center; margin: 0 auto .8rem; width: fit-content; background: var(--surface);
+              border: 1px solid var(--line); border-radius: 99px; padding: .25rem; }
+.modeswitch a { padding: .35rem 1rem; border-radius: 99px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.modeswitch a[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+body.gameview.focus .modeswitch { display: none; }
