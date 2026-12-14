@@ -3,14 +3,14 @@ import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { LESSONS } from './lesson-data.js';
 import { lessons, save, sound, toast } from './store.js';
-import { trainerCard, trainerOpen, showTrainer } from './trainer.js';
+import { drillCards, drillOpen, showDrill, initDrills } from './drills/index.js';
 
 const $ = id => document.getElementById(id);
 let board;
 let current = null; // { lesson, index, game, solved, last }
 
 export function showLessons() {
-  $('lesson-list').replaceChildren(trainerCard(), ...LESSONS.map(lesson => {
+  $('lesson-list').replaceChildren(Object.assign(document.createElement('h2'), { className: 'drill-group', textContent: 'Lessons' }), ...LESSONS.map(lesson => {
     const card = document.createElement('button');
     card.className = 'lesson-card';
     card.innerHTML = '<span></span><strong></strong><small></small><em></em>';
@@ -21,7 +21,8 @@ export function showLessons() {
     card.onclick = () => open(lesson, 0);
     return card;
   }));
-  if (trainerOpen()) { showTrainer(); return; }
+  $('lesson-list').append(...drillCards());
+  if (drillOpen()) { showDrill(); return; }
   $('lesson-list').hidden = !!current;
   $('lesson').hidden = !current;
   if (current) render();
@@ -62,6 +63,7 @@ function attempt({ from, to, promotion }) {
 }
 
 export function initLessons() {
+  initDrills();
   $('lesson-back').onclick = () => { current = null; showLessons(); };
   $('lesson-next').onclick = () => {
     const { lesson, index } = current;

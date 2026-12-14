@@ -163,6 +163,12 @@ export function startMock(port = 4010) {
       const variant = VARIANT_KEYS[form.get('variant')] ?? 'standard';
       state.seeks++;
       state.lastSeek = Object.fromEntries(form);
+      // as Lichess does: random opponents from outside apps only for rapid and slower
+      if (Number(form.get('time')) * 60 + 40 * Number(form.get('increment')) < 480) {
+        response.writeHead(400, { ...CORS, 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: { global: ['Invalid time control'] } }));
+        return;
+      }
       response.writeHead(200, { ...CORS, 'Content-Type': 'application/x-ndjson' });
       let waiting = true;
       const timer = setTimeout(() => {

@@ -29,6 +29,7 @@ export const puzzleStats = read('chessPuzzles', {
   solved: oldPuzzles.solved || 0, rating: oldPuzzles.rating || 1200, streak: 0, done: [],
 });
 export const lessons = read('lessonProgress', { completed: [] });
+export const drillStats = read('chessDrills', {}); // best results in the trainers
 export const unlocked = read('chessAchievements', []);
 export const history = read('chessHistory', []); // finished games, newest first
 
@@ -59,6 +60,7 @@ export function save() {
   localStorage.setItem('chessStats', JSON.stringify(stats));
   localStorage.setItem('chessPuzzles', JSON.stringify(puzzleStats));
   localStorage.setItem('lessonProgress', JSON.stringify(lessons));
+  localStorage.setItem('chessDrills', JSON.stringify(drillStats));
   localStorage.setItem('chessAchievements', JSON.stringify(unlocked));
 }
 

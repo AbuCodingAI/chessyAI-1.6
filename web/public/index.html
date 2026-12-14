@@ -180,17 +180,16 @@
               </label>
               <label class="field">Time (minutes + seconds per move)
                 <select id="seek-time">
-                  <option value="1+0">1 + 0 Bullet</option>
-                  <option value="2+1">2 + 1 Bullet</option>
-                  <option value="3+0">3 + 0 Blitz</option>
-                  <option value="3+2">3 + 2 Blitz</option>
-                  <option value="5+0" selected>5 + 0 Blitz</option>
-                  <option value="5+3">5 + 3 Blitz</option>
-                  <option value="10+0">10 + 0 Rapid</option>
+                  <option value="8+0">8 + 0 Rapid</option>
+                  <option value="5+5">5 + 5 Rapid</option>
+                  <option value="10+0" selected>10 + 0 Rapid</option>
+                  <option value="10+5">10 + 5 Rapid</option>
                   <option value="15+10">15 + 10 Rapid</option>
                   <option value="30+0">30 + 0 Classical</option>
+                  <option value="30+20">30 + 20 Classical</option>
                 </select>
               </label>
+              <p class="muted">Lichess only lets outside apps find opponents for Rapid and slower games. For bullet and blitz, play on lichess.org and watch or review here.</p>
               <fieldset>
                 <legend>Play as</legend>
                 <div class="segmented">
@@ -338,32 +337,27 @@
             <div class="stat"><strong id="puzzle-solved"></strong><small>Solved</small></div>
             <div class="stat"><strong id="puzzle-streak"></strong><small>Streak</small></div>
           </div>
+          <div id="puzzle-progress" hidden>
+            <svg id="puzzle-graph" viewBox="0 0 200 50" preserveAspectRatio="none" role="img" aria-label="Your puzzle rating over time"></svg>
+            <ul id="puzzle-themes"></ul>
+          </div>
         </aside>
       </div>
     </section>
 
     <section class="view" id="learn-view" hidden>
       <div class="page" id="lesson-list"></div>
-      <div class="game" id="trainer" hidden>
-        <div class="table"><div id="trainer-board"></div></div>
+      <div class="game" id="drill" hidden>
+        <div class="table" id="drill-board"></div>
         <aside class="panel">
-          <h2>Conversion trainer</h2>
-          <p class="muted" id="trainer-status"></p>
-          <div class="row">
-            <label>Advantage
-              <select id="trainer-target"><option value="2">+2</option><option value="3" selected>+3</option><option value="4">+4</option></select>
-            </label>
-            <label>You play
-              <select id="trainer-color"><option value="">Either</option><option value="w">White</option><option value="b">Black</option></select>
-            </label>
-          </div>
-          <p class="feedback" id="trainer-feedback" aria-live="polite"></p>
-          <label class="check"><input type="checkbox" id="trainer-show-best" checked> Show Chessy's best move after each move</label>
-          <div class="row">
-            <button id="trainer-takeback">↶ Take back</button>
-            <button id="trainer-new" class="primary">New position</button>
-          </div>
-          <button id="trainer-back">All lessons</button>
+          <h2 id="drill-title"></h2>
+          <p class="muted" id="drill-text"></p>
+          <div class="drill-row" id="drill-controls"></div>
+          <p class="status" id="drill-status" aria-live="polite"></p>
+          <p class="feedback" id="drill-feedback" aria-live="polite"></p>
+          <div class="stats drill-stats" id="drill-stats"></div>
+          <div class="drill-row" id="drill-buttons"></div>
+          <button id="drill-back">All lessons and trainers</button>
         </aside>
       </div>
       <div class="game" id="lesson" hidden>
@@ -530,6 +524,7 @@
         <tr><td><kbd>Z</kbd></td><td>Focus mode</td></tr>
         <tr><td><kbd>T</kbd></td><td>Theatre mode</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Leave focus or theatre mode</td></tr>
+        <tr><td>Right-drag</td><td>Draw an arrow: green; red with <kbd>Ctrl</kbd>, yellow with <kbd>Alt</kbd>, blue with <kbd>Shift</kbd>. Right-click marks a square; left-click clears</td></tr>
         <tr><td><kbd>?</kbd></td><td>This list</td></tr>
       </table>
       <button>Close</button>

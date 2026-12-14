@@ -56,6 +56,22 @@ function render() {
   $('puzzle-solved').textContent = puzzleStats.solved;
   $('puzzle-streak').textContent = puzzleStats.streak;
   $('puzzle-hint').disabled = $('puzzle-solution').disabled = done;
+  renderProgress();
+}
+
+// The rating over your last puzzles, and by theme (weakest first)
+function renderProgress() {
+  const points = puzzleStats.history ?? [];
+  $('puzzle-progress').hidden = points.length < 2;
+  if (points.length < 2) return;
+  const low = Math.min(...points) - 20, high = Math.max(...points) + 20;
+  const line = points.map((r, i) => `${(i / (points.length - 1) * 200).toFixed(1)},${(50 - (r - low) / (high - low) * 50).toFixed(1)}`).join(' ');
+  $('puzzle-graph').innerHTML = `<polyline points="${line}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  $('puzzle-themes').replaceChildren(...Object.entries(puzzleStats.themes ?? {}).sort((a, b) => a[1] - b[1]).map(([theme, rating]) => {
+    const row = document.createElement('li');
+    row.append(Object.assign(document.createElement('span'), { textContent: theme }), Object.assign(document.createElement('b'), { textContent: rating }));
+    return row;
+  }));
 }
 
 function feedback(text, kind) {
@@ -67,6 +83,13 @@ function rate(solved) {
   const expected = 1 / (1 + 10 ** ((current.puzzle.rating - puzzleStats.rating) / 400));
   const change = Math.round(32 * ((solved ? 1 : 0) - expected));
   puzzleStats.rating = Math.max(100, puzzleStats.rating + change);
+  // a history for the graph, and a rating of its own for each theme
+  puzzleStats.history = [...(puzzleStats.history ?? [1200]), puzzleStats.rating].slice(-60);
+  puzzleStats.themes ??= {};
+  const theme = current.puzzle.theme;
+  const own = puzzleStats.themes[theme] ?? 1200;
+  const themeExpected = 1 / (1 + 10 ** ((current.puzzle.rating - own) / 400));
+  puzzleStats.themes[theme] = Math.max(100, own + Math.round(48 * ((solved ? 1 : 0) - themeExpected)));
   return change;
 }
 

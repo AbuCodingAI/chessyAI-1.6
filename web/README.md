@@ -21,6 +21,8 @@ npm test         # checks puzzles, lessons, variant rules and the browser engine
 | `public/js/chocker.js` | Chocker's rules (the desktop version is `../neural-ai/chocker.py`) |
 | `test/variant-games.json` | Games recorded by `../chessy-1.6/tools/make_variant_fixtures.py` |
 | `public/engine/` | Chessy 1.6 built to WebAssembly, and its network |
+| `public/js/drills/` | The trainers on the Learn page |
+| `public/data/drills.json` | Trainer puzzles and positions from the Lichess database (CC0), made by `tools/make-drills.mjs` |
 | `public/data/puzzles.json` | Puzzles, made by `../chessy-1.6/tools/make_puzzles.py` |
 
 After changing the engine or its network, rebuild the browser version with

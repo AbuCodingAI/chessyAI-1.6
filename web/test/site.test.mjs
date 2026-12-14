@@ -308,3 +308,57 @@ buffer().set(request);
 const length = wasm.search_position(request.length, 4, 0, 0);
 assert.match(new TextDecoder().decode(buffer().slice(0, length)), /^e1e8 /);
 console.log('engine ok');
+
+// Trainers: the vision puzzles and the data the drills use
+globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+globalThis.window ??= {};
+{
+  const { reachable, route, visionPuzzle } = await loadSite('drills/board.js');
+  assert.equal(route('r', 'a1', 'h8', new Set()).length, 3);       // a rook needs two moves
+  assert.equal(route('b', 'a1', 'h8', new Set()).length, 2);       // a bishop needs one
+  assert.equal(route('b', 'a1', 'h8', new Set(['d4'])).length > 2, true);
+  assert.equal(route('b', 'a1', 'a2', new Set()), null);           // wrong colour
+  assert.deepEqual(reachable('n', 'a1', new Set(['b3'])), ['c2']);
+  for (const level of [1, 2, 3]) {
+    const puzzle = visionPuzzle(level);
+    assert.equal(puzzle.path.length - 1, puzzle.moves);
+    assert.ok(level === 1 ? puzzle.moves === 1 : puzzle.moves >= 2);
+  }
+
+  const data = JSON.parse(read('public/data/drills.json'));
+  const move = (game, uci) => game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  assert.ok(data.tactics.length >= 500 && data.quiet.length >= 10);
+  for (const puzzle of [...data.tactics, ...Object.values(data.mates).flat()]) {
+    const game = new Chess(puzzle.fen);
+    for (const uci of puzzle.solution) move(game, uci);
+  }
+  for (const list of Object.values(data.mates)) {
+    for (const puzzle of list) {
+      const game = new Chess(puzzle.fen);
+      for (const uci of puzzle.solution) move(game, uci);
+      assert.ok(game.isCheckmate(), `mate puzzle ${puzzle.fen}`);
+    }
+  }
+  for (const item of data.sacrifices) {
+    assert.ok(['sound', 'bluff', 'unneeded'].includes(item.verdict));
+    move(new Chess(item.fen), item.sac);
+    move(new Chess(item.fen), item.best);
+    assert.equal(item.verdict === 'sound', item.sac === item.best);
+  }
+  for (const position of Object.values(data.scenarios).flat()) assert.ok(!new Chess(position.fen).isGameOver(), position.name);
+  for (const line of Object.values(data.openings)) {
+    const game = new Chess();
+    for (const san of line.split(' ')) assert.equal(game.move(san).san, san);
+  }
+}
+console.log('trainers ok');
+
+// Every time control offered for a Lichess seek must be rapid or slower
+{
+  const html = String(read('public/index.html'));
+  const select = html.slice(html.indexOf('id="seek-time"'), html.indexOf('</select>', html.indexOf('id="seek-time"')));
+  const controls = [...select.matchAll(/value="(\d+)\+(\d+)"/g)];
+  assert.ok(controls.length >= 5);
+  for (const [, minutes, increment] of controls) assert.ok(minutes * 60 + 40 * increment >= 480, `${minutes}+${increment}`);
+}
+console.log('seek times ok');

@@ -72,3 +72,6 @@ test-*.html
 .*
 !.gitignore
 !.dockerignore
+
+# Ideas notes, kept local
+improvements.md

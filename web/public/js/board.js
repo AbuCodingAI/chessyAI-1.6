@@ -32,6 +32,13 @@ function arrowLayer(arrows, orientation) {
   };
   for (const { from, to, color = '#15781b' } of arrows) {
     const [x1, y1] = centre(from), [x2, y2] = centre(to);
+    if (from === to) { // a marked square: a ring around it
+      const ring = document.createElementNS(NS, 'circle');
+      for (const [name, value] of Object.entries({ cx: x1, cy: y1, r: 0.45, fill: 'none', stroke: color, 'stroke-width': 0.08, opacity: 0.85 })) ring.setAttribute(name, value);
+      ring.dataset.mark = from;
+      layer.append(ring);
+      continue;
+    }
     const length = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / length, uy = (y2 - y1) / length;
     const head = 0.42, wing = 0.26;
     const bx = x2 - ux * head, by = y2 - uy * head; // where the head starts
@@ -44,11 +51,16 @@ function arrowLayer(arrows, orientation) {
     tip.setAttribute('fill', color);
     const group = document.createElementNS(NS, 'g');
     group.setAttribute('opacity', '0.8');
+    group.dataset.mark = from + to;
     group.append(shaft, tip);
     layer.append(group);
   }
   return layer;
 }
+
+// The arrows a player draws: green with the right button, or red with Ctrl, yellow
+// with Alt, blue with Shift
+export const drawColor = event => event.shiftKey ? '#1f6fd1' : event.ctrlKey || event.metaKey ? '#c62828' : event.altKey ? '#e6a800' : '#15781b';
 
 export class Board {
   // onMove(move) receives { from, to, promotion } for a legal move. In
@@ -60,7 +72,10 @@ export class Board {
     this.onSelect = onSelect;
     this.view = null;
     this.selected = null;
+    this.drawn = []; // the player's own arrows and rings; they go when the position changes
+    this.drawnFor = null;
     element.classList.add('board');
+    element.addEventListener('contextmenu', event => event.preventDefault());
     element.addEventListener('pointerdown', event => this.down(event));
     element.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -78,6 +93,9 @@ export class Board {
       (this.view.lastMove?.to !== view.lastMove.to || this.view.lastMove?.from !== view.lastMove.from);
     this.view = view;
     this.selected = null;
+    const position = view.game.fen();
+    if (position !== this.drawnFor) this.drawn = [];
+    this.drawnFor = position;
     this.render();
     if (moved && settings.animations) this.animate(view.lastMove);
   }
@@ -131,9 +149,45 @@ export class Board {
       }
     }
     this.element.replaceChildren(...squares);
-    if (this.view.arrows?.length) this.element.append(arrowLayer(this.view.arrows, orientation));
+    this.paint();
     if (focused) this.square(focused)?.focus({ preventScroll: true });
     this.onSelect?.(this.selected);
+  }
+
+  // The layer of arrows: the page's own, the player's, and the one being drawn
+  paint(preview) {
+    this.element.querySelector('svg.arrows')?.remove();
+    const arrows = [...(this.view.arrows ?? []), ...this.drawn, ...(preview ? [preview] : [])];
+    if (arrows.length) this.element.append(arrowLayer(arrows, this.view.orientation));
+  }
+
+  // Drawing with the right button. The same arrow again removes it; in another
+  // colour it changes colour.
+  draw(from, event) {
+    const color = drawColor(event);
+    const under = e => {
+      const square = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square');
+      return square && this.element.contains(square) ? square.dataset.square : null;
+    };
+    const move = e => {
+      const to = under(e);
+      this.paint(to ? { from, to, color } : null);
+    };
+    const up = e => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      const to = e.type === 'pointerup' ? under(e) : null;
+      if (to) {
+        const same = this.drawn.find(a => a.from === from && a.to === to);
+        this.drawn = this.drawn.filter(a => a !== same);
+        if (same?.color !== color) this.drawn.push({ from, to, color });
+      }
+      this.paint();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   square(name) {
@@ -192,8 +246,15 @@ export class Board {
 
   down(event) {
     const square = event.target.closest('.square')?.dataset.square;
-    if (!square || !this.view || event.button > 0) return;
+    if (!square || !this.view) return;
+    if (event.button === 2) {
+      event.preventDefault();
+      this.draw(square, event);
+      return;
+    }
+    if (event.button > 0) return;
     event.preventDefault();
+    if (this.drawn.length) { this.drawn = []; this.paint(); } // a left click wipes your arrows
     const wasSelected = this.selected === square;
     if (this.selected && this.attempt(this.selected, square)) return;
     if (!this.canMove(square)) {

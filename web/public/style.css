@@ -332,10 +332,13 @@ body.gameview.theatre .board { box-shadow: 0 0 60px rgb(0 0 0 / .8); }
 .legend { font-size: .85rem; } .legend summary { cursor: pointer; color: var(--muted); }
 .legend p { margin: .5rem 0; line-height: 1.9; } .legend .badge { margin-right: .2rem; }
 
-/* conversion trainer */
-#trainer .row { display: flex; gap: .8rem; flex-wrap: wrap; margin: .6rem 0; }
-#trainer label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--muted); }
-#trainer label.check { flex-direction: row; align-items: center; gap: .4rem; margin: .6rem 0; }
+/* trainers */
+.drill-group { grid-column: 1 / -1; margin: .6rem 0 0; font-size: 1.15rem; }
+.drill-row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-end; margin: .5rem 0; }
+#drill-controls label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--muted); }
+.drill-stats { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+#drill-status { min-height: 1.5em; margin: .3rem 0; }
+button.square { border: 0; border-radius: 0; padding: 0; cursor: pointer; }
 
 /* the explanation under the review board: always three lines, sized from the screen */
 #review-note { --line: clamp(1.15rem, 1.7vw, 1.6rem); font-size: clamp(.85rem, 1.15vw, 1.1rem); line-height: var(--line);
@@ -347,3 +350,7 @@ body.gameview.theatre .board { box-shadow: 0 0 60px rgb(0 0 0 / .8); }
 .modeswitch a { padding: .35rem 1rem; border-radius: 99px; color: var(--muted); font-weight: 600; text-decoration: none; }
 .modeswitch a[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
 body.gameview.focus .modeswitch { display: none; }
+
+#puzzle-graph { width: 100%; height: 60px; color: var(--accent); margin-top: .6rem; }
+#puzzle-themes { list-style: none; padding: 0; margin: .4rem 0 0; font-size: .85rem; }
+#puzzle-themes li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: .15rem 0; }
