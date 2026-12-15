@@ -28,7 +28,7 @@ let eventAbort = null;
 
 export function initLive() {
   board = new Board($('live-board'), humanMove, showPockets);
-  for (const button of document.querySelectorAll('[data-live-tab]')) button.onclick = () => switchTab(button.dataset.liveTab);
+  $('lobby-refresh').onclick = fillLobby;
   $('tv-start').onclick = () => watchTv();
   $('watch-start').onclick = () => watchTarget($('watch-target').value);
   $('watch-target').onkeydown = event => { if (event.key === 'Enter') watchTarget($('watch-target').value); };
@@ -57,11 +57,32 @@ export function initLive() {
 
 let channelsAsked = false;
 
+// Live on Lichess: playing games
 export function showLive(param = '') {
-  if (!channelsAsked) { channelsAsked = true; fillChannels(); } // only when somebody opens this page
   const [kind, id] = param.split('/');
-  if (kind === 'watch' && id) { switchTab('watch'); watchTarget(id); return; }
-  switchTab(kind === 'play' ? 'play' : tab);
+  if (kind === 'watch' && id) { location.replace(`#watch/${id}`); return; } // links from before Watch had a page of its own
+  open('play');
+  if (kind === 'seek') { // from the Play menu: #live/seek/10+0/rated
+    const [, time, how] = param.split('/');
+    history.replaceState(null, '', '#live'); // reloading must not search again
+    if (!lichess.session() || playing || seekAbort || !/^\d+\+\d+$/.test(time ?? '')) return;
+    if ([...$('seek-time').options].some(option => option.value === time)) $('seek-time').value = time;
+    $('seek-variant').value = 'standard';
+    $('seek-rated').checked = how !== 'casual';
+    startSeek();
+  }
+}
+
+// Watch: Lichess TV, any game or player, and who is playing now
+export function showWatch(param = '') {
+  open('watch');
+  if (param) watchTarget(param);
+}
+
+function open(name) {
+  if (!channelsAsked) { channelsAsked = true; fillChannels(); } // only when somebody opens these pages
+  if (name === 'watch') fillLobby();
+  switchTab(name);
 }
 
 export function leaveLive() {
@@ -71,7 +92,6 @@ export function leaveLive() {
 
 function switchTab(name) {
   tab = name;
-  for (const button of document.querySelectorAll('[data-live-tab]')) button.setAttribute('aria-pressed', button.dataset.liveTab === name);
   $('live-watch').hidden = name !== 'watch';
   $('live-play').hidden = name !== 'play';
   if (name === 'play') { stopWatching(); showPlay(); } else drawWatch();
@@ -238,6 +258,43 @@ async function reviewWatched() {
     location.hash = '#review';
   } catch (error) {
     say('watch-status', error.message, true);
+  }
+}
+
+// The lobby: Lichess does not let other sites see its list of open challenges, so this shows what
+// can be seen: the best players of each time control, and the game each of them is playing now.
+const LOBBY_PERFS = [['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['classical', 'Classical']];
+let lobbyAsked = 0;
+
+async function fillLobby() {
+  const asked = ++lobbyAsked;
+  const list = $('lobby-list');
+  $('lobby-note').textContent = 'Looking for games…';
+  list.replaceChildren();
+  try {
+    const tops = await Promise.all(LOBBY_PERFS.map(([perf]) => lichess.topPlayers(perf)));
+    const byId = new Map();
+    tops.forEach((users, index) => users.forEach(user => {
+      const entry = byId.get(user.id) ?? { user, perfs: [] };
+      entry.perfs.push(`${LOBBY_PERFS[index][1]} ${user.perfs?.[LOBBY_PERFS[index][0]]?.rating ?? ''}`.trim());
+      byId.set(user.id, entry);
+    }));
+    const status = await lichess.playersPlaying([...byId.keys()]);
+    if (asked !== lobbyAsked) return;
+    const rows = status.filter(entry => entry.playingId).map(entry => ({ ...byId.get(entry.id), game: entry.playingId }));
+    $('lobby-note').textContent = rows.length ? 'Top players in a game right now. Click one to watch.' :
+      'None of the top players is in a game at the moment. Try again in a minute, or pick a TV channel.';
+    list.replaceChildren(...rows.map(({ user, perfs, game }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.innerHTML = '<b></b><small></small>';
+      button.children[0].textContent = `${user.title ? `${user.title} ` : ''}${user.username}`;
+      button.children[1].textContent = perfs.join(' · ');
+      button.onclick = () => watchTarget(game);
+      return button;
+    }));
+  } catch (error) {
+    if (asked === lobbyAsked) $('lobby-note').textContent = `Could not load the list: ${error.message}`;
   }
 }
 

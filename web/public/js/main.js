@@ -2,7 +2,10 @@
 import { initPlay, playKey, update as updatePlay } from './play.js';
 import { initPuzzles, showPuzzles } from './puzzles.js';
 import { initLessons, showLessons } from './lessons.js';
-import { initLive, showLive, leaveLive, liveKey } from './live.js';
+import { initLibrary } from './library.js';
+import { initBackgrounds, applyBackground } from './backgrounds.js';
+import { initHub, showHub } from './hub.js';
+import { initLive, showLive, showWatch, leaveLive, liveKey } from './live.js';
 import { initReview, showReview, reviewKey } from './review.js';
 import { applyModes, initModes, toggleMode, showShortcuts } from './modes.js';
 import * as lichess from './lichess.js';
@@ -10,10 +13,10 @@ import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast } from '.
 
 const $ = id => document.getElementById(id);
 const VIEWS = {
-  play: null, live: showLive, review: showReview, puzzles: showPuzzles, learn: showLessons,
+  play: showHub, live: showLive, watch: showWatch, review: showReview, puzzles: showPuzzles, learn: showLessons,
   profile: showProfile, settings: null, about: null,
 };
-const GAME_VIEWS = ['play', 'live', 'review']; // where focus and theatre mode apply
+const GAME_VIEWS = ['play', 'live', 'watch', 'review']; // where focus and theatre mode apply
 let current = null;
 const AVATARS = ['👤', '😀', '😎', '🤓', '🧙', '🦁', '🐯', '🦅', '🐉', '🦄', '👑', '⚡', '🔥', '⭐', '💎', '🎯', '🏆', '🎮', '🎨', '🚀'];
 
@@ -21,11 +24,11 @@ function route() {
   // The address is #page or #page/more, for example #review/lichess/q7ZvsdUF
   const [page, ...rest] = location.hash.slice(1).split('/');
   const name = page in VIEWS ? page : 'play';
-  if (current === 'live' && name !== 'live') leaveLive();
+  if ((current === 'live' || current === 'watch') && name !== current) leaveLive();
   current = name;
   document.body.classList.toggle('gameview', GAME_VIEWS.includes(name));
   applyModes();
-  for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `${name}-view`;
+  for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `${name === 'watch' ? 'live' : name}-view`;
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === `#${name === 'live' ? 'play' : name}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -97,6 +100,9 @@ function initProfile() {
 function applySettings() {
   document.body.classList.toggle('dark', settings.darkMode);
   document.body.dataset.theme = settings.theme;
+  document.body.dataset.skin = settings.skin;
+  document.body.classList.toggle('glossy', settings.glossy);
+  applyBackground();
 }
 
 function initSettings() {
@@ -118,6 +124,9 @@ initSettings();
 applySettings();
 initPlay();
 initLive();
+initHub();
+initBackgrounds();
+initLibrary();
 initReview();
 initPuzzles();
 initLessons();
@@ -130,7 +139,7 @@ lichess.finishLogin().then(result => {
   if (result instanceof Error) toast('⚠️', 'Lichess sign-in', result.message);
   else if (result) {
     toast('♞', 'Signed in to Lichess', result.username);
-    location.hash = '#live/play';
+    location.hash = '#play';
   }
 }).catch(error => toast('⚠️', 'Lichess sign-in', error.message)).finally(route);
 

@@ -1,4 +1,5 @@
 // The Learn page: short lessons where you make the moves yourself.
+import { showTab } from './library.js';
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { LESSONS } from './lesson-data.js';
@@ -9,7 +10,7 @@ const $ = id => document.getElementById(id);
 let board;
 let current = null; // { lesson, index, game, solved, last }
 
-export function showLessons() {
+export function showLessons(param = '') {
   $('lesson-list').replaceChildren(Object.assign(document.createElement('h2'), { className: 'drill-group', textContent: 'Lessons' }), ...LESSONS.map(lesson => {
     const card = document.createElement('button');
     card.className = 'lesson-card';
@@ -24,6 +25,7 @@ export function showLessons() {
   $('lesson-list').append(...drillCards());
   if (drillOpen()) { showDrill(); return; }
   $('lesson-list').hidden = !!current;
+  showTab(param);
   $('lesson').hidden = !current;
   if (current) render();
 }

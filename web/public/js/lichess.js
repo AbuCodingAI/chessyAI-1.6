@@ -155,12 +155,40 @@ export function gameIdFrom(text) {
 export const tvChannels = () => get('/api/tv/channels');
 export const tvFeed = (channel, signal) => stream(channel === 'best' ? '/api/tv/feed' : `/api/tv/${encodeURIComponent(channel)}/feed`, { signal });
 export const watchGame = (id, signal) => stream(`/api/stream/game/${safeId(id)}`, { signal });
+// Who is playing right now: the best players of each time control, and the game each one is in
+export const topPlayers = perf => get(`/api/player/top/10/${perf}`).then(data => data.users);
+export const playersPlaying = ids => get(`/api/users/status?ids=${ids.join(',')}&withGameIds=true`);
 export const userStatus = name => get(`/api/user/${safeName(name)}`);
 
 export async function recentGames(name, max = 15) {
   const games = [];
   for await (const game of await stream(`/api/games/user/${safeName(name)}?max=${max}&opening=true&moves=false`)) games.push(game);
   return games;
+}
+
+// Looking games up: one game by its ID, or a player's games (against one opponent, in one speed)
+export const gameInfo = id => get(`/game/export/${safeId(id)}?moves=false&opening=true`);
+export async function searchGames({ player, vs, speed, max = 25 }) {
+  const query = new URLSearchParams({ max, opening: true, moves: false });
+  if (vs) query.set('vs', safeName(vs));
+  if (speed) query.set('perfType', speed);
+  const games = [];
+  for await (const game of await stream(`/api/games/user/${safeName(player)}?${query}`)) games.push(game);
+  return games;
+}
+
+// The masters database: games between very strong players, by position. `play` is the moves so far in UCI.
+const EXPLORER = 'https://explorer.lichess.ovh';
+export async function mastersPosition(play) {
+  const response = await fetch(`${EXPLORER}/masters?play=${play.join(',')}`);
+  if (!response.ok) throw new LichessError(response.status === 429 ? 'The games database is busy. Try again in a minute.' : `The games database answered ${response.status}.`, response.status);
+  return response.json();
+}
+export async function mastersGame(id) {
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) throw new LichessError('That is not a valid game ID.', 400);
+  const response = await fetch(`${EXPLORER}/masters/pgn/${id}`);
+  if (!response.ok) throw new LichessError('Could not fetch that game.', response.status);
+  return response.text();
 }
 
 // One game, ready for the review page: { variant, startFen, sans, headers, result }

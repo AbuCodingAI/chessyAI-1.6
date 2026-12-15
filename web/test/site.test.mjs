@@ -157,6 +157,12 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.ok(performanceRating(row('good', 85, 20)) > performanceRating(row('mistake', 60, 20)));
   assert.equal(performanceRating(row('best', 100, 5)), null); // too few moves to say
   assert.equal(performanceRating(row('book', 100, 30)), null); // book moves say nothing
+  // two blunders among nine decent moves is a bad game, not a beginner's one
+  const short = [...row('best', 95, 9), ...row('blunder', 3, 2)];
+  assert.ok(analysis.gameAccuracy(short) > 50 && analysis.gameAccuracy(short) < 65);
+  assert.ok(performanceRating(short) >= 600 && performanceRating(short) <= 1100);
+  // while one in a long game still costs something
+  assert.ok(analysis.gameAccuracy([...row('best', 95, 29), ...row('blunder', 0, 1)]) < 85);
 }
 console.log('grading ok');
 

@@ -50,12 +50,14 @@ export const moveAccuracy = loss => clamp(103.1668 * Math.exp(-0.06 * loss) - 3.
 // A whole game's accuracy for one side, from its notes. Book moves, forced moves and moves in a
 // position that was already hopeless say little, so they are left out; and because one awful
 // move should hurt more than several good ones help, the average of the plain and the harmonic
-// mean is used (the harmonic mean is dragged down by low scores).
+// mean is used (the harmonic mean is dragged down by low scores). In the harmonic mean a move
+// counts as at least HARMONIC_FLOOR, or two blunders in a short game would wipe out all the rest.
+const HARMONIC_FLOOR = 10;
 export function gameAccuracy(notes) {
   const rated = notes.filter(n => n.kind !== 'book' && n.kind !== 'forced' && !n.hopeless);
   if (!rated.length) return null;
   const plain = rated.reduce((sum, n) => sum + n.accuracy, 0) / rated.length;
-  const harmonic = rated.length / rated.reduce((sum, n) => sum + 1 / Math.max(n.accuracy, 1), 0);
+  const harmonic = rated.length / rated.reduce((sum, n) => sum + 1 / Math.max(n.accuracy, HARMONIC_FLOOR), 0);
   return (plain + harmonic) / 2;
 }
 
@@ -127,7 +129,7 @@ export function annotate(items, moves, facts = []) {
 
 // A rating for how well the moves were played, from their average accuracy (book
 // and forced moves say nothing about strength). Null until there are enough moves.
-const RATING_CURVE = [[40, 100], [60, 500], [70, 800], [80, 1300], [85, 1650], [90, 2000], [94, 2400], [97, 2800], [100, 3200]];
+const RATING_CURVE = [[20, 100], [40, 500], [60, 900], [80, 1300], [85, 1650], [90, 2000], [94, 2400], [97, 2800], [100, 3200]];
 export function performanceRating(notes) {
   const rated = notes.filter(n => n.kind !== 'book' && n.kind !== 'forced' && !n.hopeless);
   if (rated.length < 6) return null;

@@ -14,6 +14,7 @@
     <a class="logo" href="#play"><img src="/favicon.svg" alt="" width="28" height="28"> Chessy</a>
     <nav>
       <a href="#play">Play</a>
+      <a href="#watch">Watch</a>
       <a href="#review">Review</a>
       <a href="#puzzles">Puzzles</a>
       <a href="#learn">Learn</a>
@@ -23,12 +24,14 @@
     </nav>
   </header>
 
+  <div class="ctxmenu" id="bg-menu" hidden role="menu">
+    <button type="button" role="menuitem" data-act="upload">Upload a background picture…</button>
+    <button type="button" role="menuitem" data-act="choose">Choose a chess background…</button>
+    <button type="button" role="menuitem" data-act="reset">Remove the background</button>
+  </div>
+
   <main>
     <section class="view" id="play-view">
-      <div class="modeswitch" role="tablist" aria-label="Where to play">
-        <a href="#play" role="tab" data-mode="play">Against Chessy</a>
-        <a href="#live" role="tab" data-mode="live">Live on Lichess</a>
-      </div>
       <div class="game" id="game">
         <div class="table">
           <div class="player">
@@ -45,6 +48,7 @@
         </div>
 
         <aside class="panel" id="setup">
+          <h2>Play Chessy</h2>
           <div class="notice" id="resume" hidden>
             <strong>Unfinished game</strong>
             <span id="resume-text"></span>
@@ -88,6 +92,31 @@
           <button class="primary big" id="start">Start game</button>
         </aside>
 
+        <aside class="panel" id="lichess-card">
+          <h2>Play on Lichess</h2>
+          <p class="muted">Real people, on Lichess. You sign in on Lichess, and this site is only allowed to play games for you.</p>
+          <p class="signed" id="hub-signed" hidden>Signed in as <strong id="hub-name"></strong> <button class="link" id="hub-logout" type="button">Log out</button></p>
+          <div class="notice" id="hub-return" hidden>
+            <strong>Your Lichess game is still going</strong>
+            <div class="buttons"><a class="button primary" href="#live">Return to it</a></div>
+          </div>
+          <fieldset class="optionbox">
+            <legend>Time control</legend>
+            <select id="hub-time" aria-label="Time control">
+              <option value="5+5">5 + 5 · 5 min, 5 s increment</option>
+              <option value="10+0" selected>10 + 0 · 10 min</option>
+              <option value="15+10">15 + 10 · 15 min, 10 s increment</option>
+              <option value="25+0">25 + 0 · 25 min</option>
+              <option value="30+0">30 + 0 · 30 min</option>
+            </select>
+            <label class="toggle"><input type="checkbox" id="hub-rated" checked> Rated</label>
+            <p class="muted" id="hub-rated-note">Counts towards your Lichess rating. Turn it off to look for a casual game.</p>
+          </fieldset>
+          <button class="primary big" id="hub-play" type="button">Play</button>
+          <p class="muted">Lichess only lets outside apps find opponents for Rapid and slower games. For bullet and blitz, play on lichess.org and watch or review here.</p>
+          <p class="feedback" id="hub-message" aria-live="polite"></p>
+        </aside>
+
         <aside class="panel" id="match" hidden>
           <p class="status" id="status" aria-live="polite"></p>
           <div class="result" id="result" hidden>
@@ -115,10 +144,6 @@
     </section>
 
     <section class="view" id="live-view" hidden>
-      <div class="modeswitch" role="tablist" aria-label="Where to play">
-        <a href="#play" role="tab" data-mode="play">Against Chessy</a>
-        <a href="#live" role="tab" data-mode="live">Live on Lichess</a>
-      </div>
       <div class="game" id="live-game">
         <div class="table">
           <div class="player">
@@ -135,10 +160,6 @@
         </div>
 
         <aside class="panel" id="live-panel">
-          <div class="segmented two">
-            <button type="button" data-live-tab="watch">Watch</button>
-            <button type="button" data-live-tab="play">Play on Lichess</button>
-          </div>
 
           <div id="live-watch">
             <label class="field">Lichess TV channel
@@ -150,6 +171,11 @@
             </label>
             <button id="watch-start">Watch</button>
             <p class="feedback" id="watch-status" aria-live="polite"></p>
+            <div id="lobby">
+              <h3>Playing now <button class="link" id="lobby-refresh" type="button">Refresh</button></h3>
+              <p class="muted" id="lobby-note">Looking for games…</p>
+              <div class="lobby-list" id="lobby-list"></div>
+            </div>
             <div id="watch-actions" hidden>
               <div class="buttons">
                 <button id="watch-flip">Flip board</button>
@@ -356,7 +382,56 @@
     </section>
 
     <section class="view" id="learn-view" hidden>
+      <div class="tabs" id="learn-tabs" role="tablist" aria-label="Learn">
+        <a href="#learn" data-tab="lessons">Lessons</a>
+        <a href="#learn/search" data-tab="search">Search</a>
+        <a href="#learn/games" data-tab="games">Games database</a>
+        <a href="#learn/blog" data-tab="blog">Blog</a>
+      </div>
       <div class="page" id="lesson-list"></div>
+
+      <div class="page" id="learn-search" hidden>
+        <div class="card">
+          <h2>Find a game</h2>
+          <p class="muted">Look a game up on Lichess by its link or ID, or list a player's games, optionally against one opponent.</p>
+          <label class="field">Game link, game ID or player
+            <input id="search-player" placeholder="lichess.org/abcd1234, or a username" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">Against (optional)
+            <input id="search-vs" placeholder="another username" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">Speed
+            <select id="search-speed">
+              <option value="">Any</option><option>bullet</option><option>blitz</option><option>rapid</option><option>classical</option>
+            </select>
+          </label>
+          <button class="primary" id="search-go">Search</button>
+        </div>
+        <div class="found-list" id="search-results"></div>
+      </div>
+
+      <div class="game" id="learn-games" hidden>
+        <div class="table"><div id="db-board"></div></div>
+        <aside class="panel">
+          <h2>Games database</h2>
+          <p class="muted">Games between the strongest players, from the Lichess masters database. Pick a move to follow the games that went that way.</p>
+          <p><strong id="db-line"></strong></p>
+          <p class="muted" id="db-note" aria-live="polite"></p>
+          <div class="buttons"><button id="db-back">Back one move</button><button id="db-reset">Start again</button></div>
+          <div class="db-moves" id="db-moves"></div>
+          <h3 id="db-games-title" hidden>Top games from here</h3>
+          <div class="found-list" id="db-games"></div>
+        </aside>
+      </div>
+
+      <div class="page" id="learn-blog" hidden>
+        <div class="segmented two">
+          <button type="button" data-blog="official" aria-pressed="true">Lichess</button>
+          <button type="button" data-blog="community" aria-pressed="false">Community</button>
+        </div>
+        <div class="blog-posts" id="blog-posts"></div>
+        <p class="muted">Posts open on lichess.org.</p>
+      </div>
       <div class="game" id="drill" hidden>
         <div class="table" id="drill-board"></div>
         <aside class="panel">
@@ -416,16 +491,45 @@
       <div class="page narrow">
         <div class="card">
           <h2>Appearance</h2>
+          <label class="field">Style
+            <select data-setting="skin">
+              <option value="aero">Aero (glass)</option>
+              <option value="classic">Classic</option>
+              <option value="midnight">Midnight</option>
+              <option value="forest">Forest</option>
+              <option value="sunset">Sunset</option>
+              <option value="rose">Rose</option>
+              <option value="graphite">Graphite</option>
+            </select>
+          </label>
+          <label class="toggle"><input type="checkbox" data-setting="glossy"> Frosted glass buttons</label>
           <label class="toggle"><input type="checkbox" data-setting="darkMode"> Dark mode</label>
+          <div class="field">Page background
+            <div class="bg-tiles" id="bg-tiles"></div>
+            <small class="muted">You can also right-click the empty part of any page to upload your own picture.</small>
+          </div>
           <label class="field">Board colours
             <select data-setting="theme">
               <option value="classic">Classic</option>
-              <option value="modern">Slate</option>
+              <option value="brown">Brown</option>
               <option value="wood">Wood</option>
-              <option value="blue">Blue</option>
+              <option value="walnut">Walnut</option>
+              <option value="tournament">Tournament</option>
               <option value="green">Green</option>
+              <option value="modern">Slate</option>
+              <option value="blue">Blue</option>
+              <option value="ice">Ice</option>
+              <option value="aqua">Aqua</option>
+              <option value="purple">Purple</option>
+              <option value="rose">Rose</option>
+              <option value="coral">Coral</option>
+              <option value="sand">Sand</option>
+              <option value="newspaper">Newspaper</option>
+              <option value="midnight">Midnight</option>
+              <option value="neon">Neon</option>
             </select>
           </label>
+          <div class="board-preview" aria-hidden="true"></div>
           <label class="field">Pieces
             <select data-setting="pieceStyle">
               <option value="classic">Classic</option>
@@ -509,8 +613,9 @@
         </div>
         <div class="card">
           <h2>Live games and reviews</h2>
-          <p>The <strong>Live</strong> page connects to <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>:
-             watch its TV and any game, or sign in and play people there. Signing in only allows this site to play games for you,
+          <p>The <strong>Watch</strong> page follows Lichess TV and any game, and lists top players who are playing right now.
+             The <strong>Live</strong> page connects to <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>:
+             sign in and play people there. Signing in only allows this site to play games for you,
              and you can cancel it on Lichess at any time. There is no engine help in live games.</p>
           <p>The <strong>Review</strong> page gives a game report for any game (yours, a Lichess game or a PGN): the Chessy engine rates every move
              as brilliant, great, best, excellent, good, book, an inaccuracy, a mistake or a blunder, names the opening, and shows your accuracy, a performance rating and the evaluation.

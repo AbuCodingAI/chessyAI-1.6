@@ -18,6 +18,31 @@ app.use(express.static(path.join(__dirname, 'public')));
 const rules = path.join(path.dirname(require.resolve('chess.js')), '..', 'esm', 'chess.js');
 app.get('/vendor/chess.js', (req, res) => res.sendFile(rules));
 
+
+// Lichess blog feeds. Lichess does not allow other sites to read them from the browser, so the server
+// fetches the two feeds (and nothing else) and keeps a copy for fifteen minutes.
+const BLOGS = {
+    official: 'https://lichess.org/@/Lichess/blog.atom',
+    community: 'https://lichess.org/blog/community.atom',
+};
+const blogCache = new Map();
+app.get('/api/blog/:source', async (req, res) => {
+    const url = BLOGS[req.params.source];
+    if (!url) return res.status(404).json({ error: 'Unknown blog' });
+    const cached = blogCache.get(url);
+    if (cached && Date.now() - cached.at < 15 * 60 * 1000) return res.type('application/atom+xml').send(cached.text);
+    try {
+        const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error(`Lichess answered ${response.status}`);
+        const text = (await response.text()).slice(0, 2_000_000);
+        blogCache.set(url, { text, at: Date.now() });
+        res.type('application/atom+xml').send(text);
+    } catch (error) {
+        if (cached) return res.type('application/atom+xml').send(cached.text); // an old copy beats nothing
+        res.status(502).json({ error: 'Could not reach the Lichess blog.' });
+    }
+});
+
 // Health check endpoint
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString(), rooms: rooms.size });

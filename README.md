@@ -24,9 +24,11 @@ Nothing else is needed: the engine ships as a prebuilt WebAssembly file in `web/
 What the site does:
 
 - **Play** Chessy and other bots, and the variants (Antichess, Crazyhouse, Three-check, Horde, Chocker's rules).
-- **Live** games on Lichess: watch games, or sign in and play (Lichess OAuth, no password stored).
+- **Play** menu: Chessy on the left, Lichess on the right (time control, rated or casual); sign in with Lichess OAuth, no password stored.
+- **Watch** Lichess TV, any game or player, and who the top players are playing right now.
 - **Review** any game (Lichess, a pasted PGN or one played here). Every move gets a grade (brilliant, great, best, excellent, good, book, inaccuracy, mistake, missed, blunder), with opening names, accuracy, a performance rating and an evaluation graph. Move a piece on the review board to branch off and see what would have happened.
-- **Puzzles** (with a rating per theme), **lessons**, and fourteen **trainers** under Learn: conversion, defence, endgames, closed, open and middlegame positions, puzzle rush, sacrifices, tactic-or-bluff, mate patterns, against the clock, square spotting, chess vision and openings.
+- **Puzzles** (with a rating per theme), **lessons**, and fourteen **trainers** under Learn, which also has a game **Search**, a **Games database** of strong players' games by position, and the Lichess **Blog**. The trainers: conversion, defence, endgames, closed, open and middlegame positions, puzzle rush, sacrifices, tactic-or-bluff, mate patterns, against the clock, square spotting, chess vision and openings.
+- **Looks**: frosted-glass "Aero" style plus six more, 17 board colours, chess page backgrounds or your own picture (right-click the background).
 - Focus mode (`Z`) and theatre mode (`T`); press `?` for the shortcuts.
 
 ## Play Chessy on your machine
