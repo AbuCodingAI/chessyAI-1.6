@@ -31,6 +31,18 @@
   </div>
 
   <main>
+    <dialog id="result-dialog" class="result-box">
+      <h2 id="rb-title"></h2>
+      <p class="muted" id="rb-detail"></p>
+      <p class="rb-change" id="rb-change"></p>
+      <p id="rb-rating"></p>
+      <div class="buttons">
+        <button class="primary big" id="rb-rematch" type="button">Rematch</button>
+        <button class="big" id="rb-new" type="button">New game</button>
+      </div>
+      <p><button class="link" id="rb-close" type="button">Look at the board</button></p>
+    </dialog>
+
     <section class="view" id="play-view">
       <div class="game" id="game">
         <div class="table">
@@ -608,6 +620,7 @@
         </div>
         <div class="card">
           <h2>Gameplay</h2>
+          <label class="toggle"><input type="checkbox" data-setting="confetti"> Confetti when you win</label>
           <label class="toggle"><input type="checkbox" data-setting="soundEnabled"> Sounds</label>
           <label class="field">Volume
             <input type="range" min="0" max="1" step="0.05" data-setting="volume">

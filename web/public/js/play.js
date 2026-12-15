@@ -8,6 +8,7 @@ import { VariantGame, VARIANTS } from './variants/rules.js';
 import { enraged, taunt } from './chocker.js';
 import { buildPgn } from './pgn.js';
 import { copyText, notifyTurn, toggleMode } from './modes.js';
+import { celebrate, showResult } from './result.js';
 import { stats, profile, settings, save, sound, checkAchievements, addHistory, pending, resume, remembered } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -400,9 +401,11 @@ function finish(winner, reason) {
   const { bot, human } = match;
   let title = winner ? `${winner === 'w' ? 'White' : 'Black'} wins` : 'Draw';
   let detail = `by ${reason}`;
+  let outcome = null, shownChange = null, shownRating = null;
   if (bot) {
     const score = winner === null ? 0.5 : winner === human ? 1 : 0;
     title = score === 1 ? 'You win!' : score === 0 ? `${bot.name} wins` : 'Draw';
+    outcome = score === 1 ? 'win' : score === 0 ? 'lose' : 'draw';
     const played = match.game.history({ verbose: true }).filter(m => m.color === human).length;
     if (played) {
       stats.gamesPlayed++;
@@ -414,6 +417,8 @@ function finish(winner, reason) {
         const change = Math.round(32 * (score - expected));
         profile[match.category] = Math.max(100, profile[match.category] + change);
         detail += ` · rating ${profile[match.category]} (${change >= 0 ? '+' : ''}${change})`;
+        shownChange = change;
+        shownRating = profile[match.category];
       }
       save();
       checkAchievements({ won: score === 1 ? bot.id : null });
@@ -426,18 +431,13 @@ function finish(winner, reason) {
   $('result-title').textContent = title;
   $('result-detail').textContent = detail;
   $('result').hidden = false;
-}
-
-function celebrate() {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  for (let i = 0; i < 60; i++) {
-    const bit = document.createElement('i');
-    bit.className = 'confetti';
-    bit.style.left = `${Math.random() * 100}vw`;
-    bit.style.background = `hsl(${Math.random() * 360} 80% 60%)`;
-    bit.style.animationDelay = `${Math.random() * 0.6}s`;
-    document.body.append(bit);
-    setTimeout(() => bit.remove(), 3200);
+  if (outcome && match.game.history().length >= 2) {
+    const current = match;
+    const category = { rapidRating: 'Rapid', blitzRating: 'Blitz', bulletRating: 'Bullet' }[current.category] ?? '';
+    setTimeout(() => {
+      if (match !== current) return;
+      showResult({ outcome, detail: `by ${reason}`, change: shownChange, rating: shownRating, label: category, onRematch: () => start(), onNew: leave });
+    }, 700);
   }
 }
 

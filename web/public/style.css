@@ -487,3 +487,13 @@ body.glossy .ctxmenu button { background: none; box-shadow: none; border: 0; bac
 #ins-phase th, #ins-openings th { font-size: .75rem; color: var(--muted); }
 
 .square.premove { box-shadow: inset 0 0 0 100px rgb(40 90 220 / .5); }
+
+/* The result box at the end of a game */
+.result-box { text-align: center; min-width: min(92vw, 20rem); }
+.result-box::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(3px); }
+.result-box h2 { font-size: 2rem; margin: 0; }
+.result-box[data-outcome="win"] h2 { color: var(--accent); }
+.result-box[data-outcome="lose"] h2 { color: var(--danger); }
+.rb-change { font-size: 1.3rem; font-weight: 700; margin: .4rem 0 0; }
+.rb-change.gain { color: var(--accent); } .rb-change.loss { color: var(--danger); } .rb-change.none { font-size: .95rem; font-weight: 400; color: var(--muted); }
+.result-box .buttons { margin-top: .8rem; }

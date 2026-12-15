@@ -10,6 +10,7 @@ import { plainCastling } from './pgn.js';
 import * as lichess from './lichess.js';
 import { notifyTurn } from './modes.js';
 import { pending, sound, settings } from './store.js';
+import { celebrate, showResult } from './result.js';
 
 const $ = id => document.getElementById(id);
 const other = color => color === 'w' ? 'b' : 'w';
@@ -24,6 +25,7 @@ let tab = 'watch';
 let watching = null; // { abort, fen, white, black, clocks... }
 let playing = null;  // the game being played
 let seekAbort = null;
+let lastSeek = null; // what the last search asked for, for a rematch
 let eventAbort = null;
 
 export function initLive() {
@@ -37,7 +39,7 @@ export function initLive() {
   $('watch-review').onclick = reviewWatched;
   $('login').onclick = () => lichess.login();
   $('logout').onclick = async () => { await lichess.logout(); stopEvents(); showPlay(); };
-  $('seek-go').onclick = startSeek;
+  $('seek-go').onclick = () => startSeek();
   $('seek-cancel').onclick = cancelSeek;
   $('play-resign').onclick = resign;
   $('play-draw').onclick = offerDraw;
@@ -355,15 +357,17 @@ async function listenForGames() {
   }
 }
 
-async function startSeek() {
-  const [time, increment] = $('seek-time').value.split('+').map(Number);
-  const color = document.querySelector('[data-seek-color][aria-pressed="true"]')?.dataset.seekColor ?? 'random';
+async function startSeek(again = null) {
+  const [time, increment] = again ? [again.time, again.increment] : $('seek-time').value.split('+').map(Number);
+  const color = again?.color ?? document.querySelector('[data-seek-color][aria-pressed="true"]')?.dataset.seekColor ?? 'random';
   const abort = new AbortController();
   seekAbort = abort;
   say('play-message', '');
   showPlay();
   try {
-    await lichess.seek({ variant: $('seek-variant').value, time, increment, rated: $('seek-rated').checked, color }, abort.signal);
+    const request = { variant: again?.variant ?? $('seek-variant').value, time, increment, rated: again ? again.rated : $('seek-rated').checked, color };
+    lastSeek = request;
+    await lichess.seek(request, abort.signal);
   } catch (error) {
     if (error.name !== 'AbortError') say('play-message', error.message, true);
   }
@@ -482,12 +486,40 @@ function update(live, state) {
   if (live.over) {
     live.result = state;
     sound('end');
+    showLiveResult(live);
   } else if (live.ucis.length > before && live.game.turn() === live.color) {
     sound('move');
     notifyTurn('Your move');
   }
   showPlay();
   drawPlay();
+}
+
+// The box at the end of a game: result, rating change (Lichess reports it a moment after the game), rematch
+async function showLiveResult(live) {
+  if (live.boxShown || live.unsupported || !live.started) return; // aborted games have no result to show
+  live.boxShown = true;
+  const state = live.result;
+  const winner = state.winner === 'white' ? 'w' : state.winner === 'black' ? 'b' : null;
+  const outcome = winner ? (winner === live.color ? 'win' : 'lose') : 'draw';
+  if (outcome === 'win') celebrate();
+  let change = null, rating = null;
+  if (live.rated) {
+    for (let attempt = 0; attempt < 4 && change === null; attempt++) {
+      await new Promise(done => setTimeout(done, attempt ? 1500 : 800));
+      try {
+        const info = await lichess.gameInfo(live.id);
+        const me = info.players?.[live.color === 'w' ? 'white' : 'black'];
+        if (me?.ratingDiff !== undefined) { change = me.ratingDiff; rating = me.rating + me.ratingDiff; }
+      } catch { break; }
+    }
+  }
+  if (playing !== live) return; // the player has moved on
+  showResult({
+    outcome, detail: BOARD_STATUS[state.status] ?? state.status, change, rating, label: live.speed,
+    onRematch: lastSeek ? () => { playing = null; showPlay(); startSeek(lastSeek); } : null,
+    onNew: () => { playing = null; location.hash = '#play'; },
+  });
 }
 
 function drawPlay() {

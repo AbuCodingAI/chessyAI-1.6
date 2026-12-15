@@ -409,6 +409,16 @@ function playBest() {
 const numbered = (ply, move) => `${Math.floor(ply / 2) + 1}${move.color === 'w' ? '.' : '…'} ${move.san}`;
 
 // What the branch panel, the board and the note show while a branch is open
+// The evaluation bar. While the next evaluation is still being worked out the bar stays where it was
+// (dimmed) and then moves to the new value, rather than dropping back to equal.
+function showEval(bar, white) {
+  if (white !== undefined) review.lastWhite = white;
+  const shown = white ?? review.lastWhite;
+  bar.classList.toggle('waiting', white === undefined);
+  $('eval-fill').style.height = `${shown === undefined ? 50 : winPercent(shown)}%`;
+  $('eval-text').textContent = shown === undefined ? '…' : showScore(shown);
+}
+
 function renderBranch() {
   const branch = review.branch;
   const { orientation } = review;
@@ -423,9 +433,7 @@ function renderBranch() {
   });
 
   const white = view ? (position.turn() === 'w' ? view.score : -view.score) : undefined;
-  $('eval-bar').classList.toggle('waiting', white === undefined);
-  $('eval-fill').style.height = `${white === undefined ? 50 : winPercent(white)}%`;
-  $('eval-text').textContent = white === undefined ? '…' : showScore(white);
+  showEval($('eval-bar'), white);
 
   let line = `Branch: ${numbered(branch.from + branch.at - 1, last)}`;
   if (position.isCheckmate()) line += ' Checkmate.';
@@ -527,9 +535,7 @@ function render() {
   const white = scores[ply];
   const bar = $('eval-bar');
   bar.classList.toggle('flipped', orientation === 'b');
-  bar.classList.toggle('waiting', white === undefined);
-  $('eval-fill').style.height = `${white === undefined ? 50 : winPercent(white)}%`;
-  $('eval-text').textContent = white === undefined ? '…' : showScore(white);
+  showEval(bar, white);
 
   const progress = $('review-progress');
   const total = moves.length + 1;

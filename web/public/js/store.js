@@ -11,7 +11,7 @@ function read(key, defaults) {
 }
 
 export const settings = read('chessSettings', {
-  soundEnabled: true, hintsEnabled: true, theme: 'classic', pieceStyle: 'classic', skin: 'aero', glossy: true, background: 'none',
+  soundEnabled: true, hintsEnabled: true, theme: 'classic', pieceStyle: 'classic', skin: 'aero', glossy: true, background: 'none', confetti: true,
   darkMode: window.matchMedia?.('(prefers-color-scheme: dark)').matches || false,
   coordinates: true, animations: true, autoPromote: 'queen',
   focusMode: false, theatreMode: false, volume: 0.6, autoFlip: false, showCaptured: true,
