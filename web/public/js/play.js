@@ -41,6 +41,7 @@ const offers = (bot, variant) => bot.id === 'local' || bot.id === 'randy' ||
 
 export function initPlay() {
   board = new Board($('play-board'), humanMove, showPockets);
+  board.onPremove = move => { if (match && !match.over && match.thinking) { match.premove = move; update(); } };
   for (const bot of [LOCAL, ...BOTS]) {
     const button = document.createElement('button');
     button.className = 'bot';
@@ -252,6 +253,15 @@ function outcome(game) {
   return null;
 }
 
+// The player moved ahead of the reply: make that move now, if it still works
+function runPremove(current) {
+  const wanted = current.premove;
+  current.premove = null;
+  if (!wanted || current.over || match !== current) return;
+  const works = current.game.moves({ verbose: true }).some(m => m.from === wanted.from && m.to === wanted.to && (m.promotion || '') === (wanted.promotion || ''));
+  if (works) humanMove(wanted); else update();
+}
+
 async function botTurn() {
   const current = match;
   current.thinking = true;
@@ -283,6 +293,7 @@ async function botTurn() {
     { from: `@${uci[0].toLowerCase()}`, to: uci.slice(2) } :
     { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   notifyTurn('Your move');
+  runPremove(current);
   if (reply.taunt) {
     say(`${made.san}  (${reply.evaluation})  ${reply.taunt}`);
     update();
@@ -297,6 +308,7 @@ function undo() {
   const current = match;
   if (current.thinking) engine.stop();
   current.thinking = false;
+  current.premove = null;
   current.fresh = true;
   current.viewPly = null;
   settleClock();
@@ -480,6 +492,7 @@ export function update() {
     lastMove: last && settings.highlightLast ? { from: last.from, to: last.to } : null,
     movable: over || thinking || viewing ? null : bot ? human : 'both',
     alwaysAsk: variant === 'antichess', // a queen is rarely the best choice there
+    premove: bot && thinking && !over && !viewing && variant === 'standard' ? human : null, premoveSet: match.premove ?? null,
   });
 
   const lost = { w: [], b: [] }; // pieces each colour has lost

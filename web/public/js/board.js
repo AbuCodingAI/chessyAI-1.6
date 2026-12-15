@@ -1,6 +1,7 @@
 // A chess board: shows a chess.js game and reports the moves a player makes by
 // tapping or dragging (mouse and touch).
 import { settings } from './store.js';
+import { Chess } from '/vendor/chess.js';
 
 const FILES = 'abcdefgh';
 const SYMBOLS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
@@ -100,18 +101,38 @@ export class Board {
     if (moved && settings.animations) this.animate(view.lastMove);
   }
 
+  // Premoves: while it is the other side's turn, a piece of view.premove's colour can still be moved. The
+  // move is not played but passed to onPremove, and view.premoveSet shows the one that is waiting.
+  premoveActive() {
+    const { game, premove } = this.view;
+    return !!premove && game.turn() !== premove && typeof game.fen === 'function';
+  }
+
+  deliver(move) {
+    (this.premoveActive() ? this.onPremove : this.onMove)?.(move);
+  }
+
   canMove(square) {
+    if (this.premoveActive()) return this.view.game.get(square)?.color === this.view.premove;
     const { game, movable } = this.view;
     const color = square[0] === '@' ? game.turn() : game.get(square)?.color;
     return !!color && color === game.turn() && (movable === 'both' || movable === color);
   }
 
   targets(from) {
+    if (this.premoveActive()) { // as if it were our turn
+      try {
+        const parts = this.view.game.fen().split(' ');
+        parts[1] = this.view.premove;
+        parts[3] = '-';
+        return new Chess(parts.join(' '), { skipValidation: true }).moves({ square: from, verbose: true });
+      } catch { return []; }
+    }
     return this.view.game.moves({ square: from, verbose: true });
   }
 
   render() {
-    const { game, orientation, lastMove, hint, badges = [] } = this.view;
+    const { game, orientation, lastMove, hint, badges = [], premoveSet } = this.view;
     const targets = this.selected ? this.targets(this.selected).map(m => m.to) : [];
     const king = game.isCheck() ?
       game.board().flat().find(p => p && p.type === 'k' && p.color === game.turn()).square : null;
@@ -134,6 +155,7 @@ export class Board {
         square.classList.toggle('selected', this.selected === name);
         square.classList.toggle('check', king === name);
         square.classList.toggle('hint', hint === name);
+        square.classList.toggle('premove', !!premoveSet && (premoveSet.from === name || premoveSet.to === name));
         if (settings.hintsEnabled && targets.includes(name)) square.classList.add(piece ? 'capture' : 'target');
         if (piece) square.append(pieceElement(piece));
         // A small round mark in the corner, such as the grade of the move just played
@@ -221,19 +243,19 @@ export class Board {
     const choices = matches.map(m => m.promotion).filter(Boolean);
     if (choices.length > 1 && (settings.autoPromote === 'ask' || this.view.alwaysAsk)) {
       this.askPromotion(from, to, choices);
-    } else this.onMove({ from, to, promotion: choices.includes('q') ? 'q' : choices[0] });
+    } else this.deliver({ from, to, promotion: choices.includes('q') ? 'q' : choices[0] });
     return true;
   }
 
   askPromotion(from, to, choices) {
-    const color = this.view.game.turn();
+    const color = this.premoveActive() ? this.view.premove : this.view.game.turn();
     const chooser = document.createElement('div');
     chooser.className = 'promotion';
     for (const type of ['q', 'r', 'b', 'n', 'k'].filter(t => choices.includes(t))) {
       const button = document.createElement('button');
       button.setAttribute('aria-label', `promote to ${type}`);
       button.append(pieceElement({ color, type }));
-      button.onclick = () => { chooser.remove(); this.onMove({ from, to, promotion: type }); };
+      button.onclick = () => { chooser.remove(); this.deliver({ from, to, promotion: type }); };
       chooser.append(button);
     }
     chooser.onpointerdown = event => {
@@ -255,6 +277,7 @@ export class Board {
     if (event.button > 0) return;
     event.preventDefault();
     if (this.drawn.length) { this.drawn = []; this.paint(); } // a left click wipes your arrows
+    if (this.view.premoveSet && !this.selected) this.onPremove?.(null); // a click cancels the waiting premove
     const wasSelected = this.selected === square;
     if (this.selected && this.attempt(this.selected, square)) return;
     if (!this.canMove(square)) {

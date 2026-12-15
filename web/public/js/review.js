@@ -4,11 +4,12 @@ import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
-import { parsePgn, variantOf, replay, positionAfter, buildPgn } from './pgn.js';
+import { parsePgn, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
 import { annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts } from './tactics.js';
 import { loadOpenings, theory } from './openings.js';
-import { history as savedGames, pending } from './store.js';
+import { history as savedGames, pending, reviews, saveReviews } from './store.js';
+import { compactReview } from './insights-data.js';
 import { copyText } from './modes.js';
 
 const $ = id => document.getElementById(id);
@@ -36,6 +37,19 @@ export function initReview() {
     const text = buildPgn({ headers: review.headers, sans: review.game.moves.map(m => m.san), result: review.result, variant: review.game.variant });
     $('review-copy').textContent = (await copyText(text)) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('review-copy').textContent = 'Copy PGN'; }, 1500);
+  };
+  $('review-copy-annotated').onclick = async () => {
+    const graded = notes();
+    const moves = review.game.moves;
+    const evals = graded.map((_, i) => { // after move i, for White
+      const score = review.items[i + 1].score;
+      const white = moves[i].color === 'w' ? -score : score;
+      return Math.abs(white) > 31000 ? showScore(white) : (white / 100).toFixed(2);
+    });
+    const text = buildAnnotatedPgn({ headers: review.headers, sans: moves.map(m => m.san), result: review.result, variant: review.game.variant,
+      notes: graded, evals, bests: graded.map((_, i) => bestSan(i)) });
+    $('review-copy-annotated').textContent = (await copyText(text)) ? 'Copied!' : 'Could not copy';
+    setTimeout(() => { $('review-copy-annotated').textContent = 'Copy annotated PGN'; }, 1500);
   };
   for (const [id, delta] of [['review-first', -1e6], ['review-prev', -1], ['review-next', 1], ['review-last', 1e6]]) {
     $(id).onclick = () => step(delta);
@@ -198,7 +212,31 @@ function prepare(current) {
 // Everything known about move i that the grading needs
 function factsFor(i) {
   const known = review.facts?.[i] ?? {};
-  return { ...known, forced: known.legalCount === 1, book: !!review.theory?.flags[i] };
+  return { ...known, forced: known.legalCount === 1, book: !!review.theory?.flags[i], ...sacrificesAround(i) };
+}
+
+// Is the engine's best move in position i (after i moves) a sacrifice? Missing one, or walking into one,
+// is the hardest kind of error to avoid, so it is graded more gently. Worked out only when the move
+// before or after lost something, and kept.
+function bestIsSacrifice(i) {
+  const view = review.items[i];
+  if (!view?.best || !review.game.fens || i > review.game.moves.length) return false;
+  const cache = review.bestSacrifice ??= [];
+  if (cache[i] !== undefined) return cache[i];
+  try {
+    const game = new Chess(review.game.fens[i]);
+    const played = game.move({ from: view.best.slice(0, 2), to: view.best.slice(2, 4), promotion: view.best[4] });
+    const facts = moveFacts([review.game.fens[i], game.fen()], [{ uci: view.best, color: played.color, from: played.from, to: played.to }])[0];
+    return (cache[i] = !!facts.sacrifice && !facts.mate);
+  } catch { return (cache[i] = false); }
+}
+
+// Facts about the sacrifices around move i: { missedSacrifice, allowedSacrifice }
+function sacrificesAround(i) {
+  const before = review.items[i], after = review.items[i + 1];
+  if (!before || !after || review.game.variant !== 'standard') return {};
+  if (winPercent(before.score) - winPercent(-after.score) < 10) return {}; // the move lost nothing worth excusing
+  return { missedSacrifice: bestIsSacrifice(i), allowedSacrifice: bestIsSacrifice(i + 1) };
 }
 
 // ---------- the engine's view ----------
@@ -213,6 +251,7 @@ function analyse() {
   stopAnalysis();
   const current = review;
   current.items = [];
+  current.bestSacrifice = [];
   current.progress = 0;
   current.analysing = true;
   task = engine.analyseGame({
@@ -225,10 +264,24 @@ function analyse() {
       render();
     },
   });
-  task.done.then(() => { current.analysing = false; if (review === current) render(); }).catch(error => {
+  task.done.then(() => { current.analysing = false; if (review === current) { render(); keepForInsights(current); } }).catch(error => {
     current.analysing = false;
     if (error.message !== 'cancelled' && review === current) message(error.message);
   });
+}
+
+// A finished review is kept (in small form) for the Insights page
+function keepForInsights(current) {
+  try {
+    const graded = notes();
+    if (current.game.variant !== 'standard' || graded.length < 10 || graded.length !== current.game.moves.length) return;
+    const record = compactReview({ game: current.game, headers: current.headers, result: current.result, notes: graded, items: current.items,
+      opening: current.theory?.opening?.name });
+    const at = reviews.findIndex(r => r.key === record.key);
+    if (at >= 0) reviews.splice(at, 1); // analysed again: the new grading replaces the old
+    reviews.push(record);
+    saveReviews();
+  } catch (error) { console.error('insights:', error); /* a bonus: never let it break a review */ }
 }
 
 function turnAt(i) {
@@ -450,6 +503,7 @@ function render() {
   const { game, ply, headers, orientation } = review;
   const moves = game.moves;
   const graded = notes();
+  $('review-copy-annotated').disabled = !(game.variant === 'standard' && graded.length === moves.length && moves.length > 0 && !review.analysing);
   const here = moves[ply - 1];
 
   const item = review.items[ply];
@@ -555,7 +609,7 @@ function describe(ply, note) {
       if (note.onlyMove) return `${head} Brilliant! ${what} that was the only way to keep the position.${alternative()}`;
       return `${head} Brilliant! ${what} that keeps the advantage: the top engine move.${note.bestScore >= 31700 ? ` Mate in ${showScore(note.bestScore).slice(1)}.` : ''}`;
     }
-    case 'missed': return `${head} Missed: there was something really good here, and this move let most of it go.${engine}`;
+    case 'missed': return `${head} Missed: ${facts.missedSacrifice ? 'the best move was a sacrifice, which is hard to find' : 'there was something really good here, and this move let most of it go'}.${engine}`;
     case 'great':
       return `${head} Great move: the only good move here.${alternative()}`;
     case 'best': return `${head} Best: the top engine move.`;
@@ -566,7 +620,7 @@ function describe(ply, note) {
       return `${head} Book: ${named ? `${named.name} (${named.eco}).` : 'opening theory.'}`;
     }
     case 'forced': return `${head} Forced: the only legal move.`;
-    default: return `${head} ${LABELS[note.kind]}: gives up ${note.loss.toFixed(0)}% winning chance.${engine}`;
+    default: return `${head} ${LABELS[note.kind]}: gives up ${note.loss.toFixed(0)}% winning chance.${facts.allowedSacrifice ? ' A sacrifice punished it, so it is graded gently.' : ''}${engine}`;
   }
 }
 
@@ -578,7 +632,8 @@ function showReport(graded, name) {
   if (!standard) return;
   const moves = review.game.moves;
   const done = graded.length === moves.length && moves.length > 0;
-  const summary = graded.length ? summarize(graded, moves) : null;
+  const elo = tag => Number(review.headers[tag]) || null;
+  const summary = graded.length ? summarize(graded, moves, { w: elo('WhiteElo'), b: elo('BlackElo') }) : null;
 
   const known = review.theory;
   let opening = known?.missing ? 'Opening data could not be loaded.' : 'Looking up the opening…';

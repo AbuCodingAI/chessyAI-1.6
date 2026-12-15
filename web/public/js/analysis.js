@@ -114,10 +114,15 @@ export function classify(move, before, after, facts = {}) {
     kind = loss >= 15 ? 'blunder' : loss >= 10 ? 'mistake' : loss >= 5 ? 'inaccuracy' : 'good';
     // Something really good was there and went unseen, but the position is still fine
     if ((kind === 'mistake' || kind === 'blunder') && wpBest >= MISSED_BEST && winPercent(played) >= MISSED_STILL) kind = 'missed';
+    // Not finding a sacrifice is forgiven more than an ordinary slip: it counts as a miss, and costs half
+    else if ((kind === 'mistake' || kind === 'blunder') && facts.missedSacrifice) kind = 'missed';
+    // Walking into a sacrifice is forgiven too: a blunder becomes a mistake
+    else if (kind === 'blunder' && facts.allowedSacrifice) kind = 'mistake';
   }
+  const costed = (facts.missedSacrifice || facts.allowedSacrifice) && loss >= 10 ? loss / 2 : loss;
 
   return {
-    kind, loss, cp, accuracy: moveAccuracy(loss), onlyMove, hopeless: wpBest < 3,
+    kind, loss, cp, accuracy: moveAccuracy(costed), onlyMove, hopeless: wpBest < 3,
     best: before.best, bestScore, played, second: before.second ?? null,
   };
 }
@@ -130,26 +135,34 @@ export function annotate(items, moves, facts = []) {
 // A rating for how well the moves were played, from their average accuracy (book
 // and forced moves say nothing about strength). Null until there are enough moves.
 const RATING_CURVE = [[20, 100], [40, 500], [60, 900], [80, 1300], [85, 1650], [90, 2000], [94, 2400], [97, 2800], [100, 3200]];
-export function performanceRating(notes) {
+// Few moves say little: one slip in ten moves is a very different thing from one in sixty. So when the
+// player's own rating is known, the result leans towards it, less and less as the moves pile up.
+const PRIOR_MOVES = 25;
+export function performanceRating(notes, prior = null) {
   const rated = notes.filter(n => n.kind !== 'book' && n.kind !== 'forced' && !n.hopeless);
   if (rated.length < 6) return null;
   const accuracy = gameAccuracy(notes);
+  let rating = 3200;
   for (let i = 1; i < RATING_CURVE.length; i++) {
     const [a1, r1] = RATING_CURVE[i - 1], [a2, r2] = RATING_CURVE[i];
-    if (accuracy <= a2) return Math.round((r1 + (Math.max(accuracy, a1) - a1) / (a2 - a1) * (r2 - r1)) / 50) * 50;
+    if (accuracy <= a2) { rating = r1 + (Math.max(accuracy, a1) - a1) / (a2 - a1) * (r2 - r1); break; }
   }
-  return 3200;
+  if (prior > 0) {
+    const weight = rated.length / (rated.length + PRIOR_MOVES);
+    rating = weight * rating + (1 - weight) * prior;
+  }
+  return Math.round(rating / 50) * 50;
 }
 
 // Per colour: average accuracy and the number of moves of each kind
-export function summarize(notes, moves) {
+export function summarize(notes, moves, ratings = {}) {
   const result = {};
   for (const color of ['w', 'b']) {
     const mine = notes.filter((_, i) => moves[i].color === color);
     const counts = Object.fromEntries(KINDS.map(kind => [kind, 0]));
     for (const note of mine) counts[note.kind]++;
     result[color] = {
-      performance: performanceRating(mine),
+      performance: performanceRating(mine, ratings[color]),
       accuracy: gameAccuracy(mine),
       counts,
     };

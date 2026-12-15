@@ -9,7 +9,7 @@ import { gameFromFen } from './fen-game.js';
 import { plainCastling } from './pgn.js';
 import * as lichess from './lichess.js';
 import { notifyTurn } from './modes.js';
-import { pending, sound } from './store.js';
+import { pending, sound, settings } from './store.js';
 
 const $ = id => document.getElementById(id);
 const other = color => color === 'w' ? 'b' : 'w';
@@ -28,6 +28,7 @@ let eventAbort = null;
 
 export function initLive() {
   board = new Board($('live-board'), humanMove, showPockets);
+  board.onPremove = move => { if (playing && !playing.over && tab === 'play') { playing.premove = move; drawPlay(); } };
   $('lobby-refresh').onclick = fillLobby;
   $('tv-start').onclick = () => watchTv();
   $('watch-start').onclick = () => watchTarget($('watch-target').value);
@@ -509,9 +510,16 @@ function drawPlay() {
   const moves = game.history({ verbose: true });
   const last = moves.at(-1);
   const myTurn = !live.over && game.turn() === live.color;
+  if (live.premove && (live.over || myTurn)) { // the opponent has moved: play the premove if it still works
+    const wanted = live.premove;
+    live.premove = null;
+    const works = !live.over && game.moves({ verbose: true }).some(m => m.from === wanted.from && m.to === wanted.to && (m.promotion || '') === (wanted.promotion || ''));
+    if (works) { humanMove(wanted); return; }
+  }
   board.show({
     game, orientation: live.orientation, movable: myTurn ? live.color : null,
     lastMove: last ? { from: last.from, to: last.to } : null, alwaysAsk: live.variant === 'antichess',
+    premove: !live.over && live.variant === 'standard' ? live.color : null, premoveSet: live.premove ?? null,
   });
   $('play-controls').hidden = live.over;
   $('play-over').hidden = !live.over;
@@ -615,7 +623,7 @@ function resync() {
 async function resign() {
   const live = playing;
   if (!live || live.over) return;
-  if (live.started && !confirm('Resign this game?')) return;
+  if (live.started && settings.confirmResign && !confirm('Resign this game?')) return;
   try {
     await (live.started ? lichess.resign(live.id) : lichess.abort(live.id));
   } catch (error) {

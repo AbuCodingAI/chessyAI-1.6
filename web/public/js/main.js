@@ -2,6 +2,8 @@
 import { initPlay, playKey, update as updatePlay } from './play.js';
 import { initPuzzles, showPuzzles } from './puzzles.js';
 import { initLessons, showLessons } from './lessons.js';
+import { initSync, showSync, syncProfile } from './sync.js';
+import { initData } from './data.js';
 import { initLibrary } from './library.js';
 import { initBackgrounds, applyBackground } from './backgrounds.js';
 import { initHub, showHub } from './hub.js';
@@ -16,7 +18,20 @@ const VIEWS = {
   play: showHub, live: showLive, watch: showWatch, review: showReview, puzzles: showPuzzles, learn: showLessons,
   profile: showProfile, settings: null, about: null,
 };
-const GAME_VIEWS = ['play', 'live', 'watch', 'review']; // where focus and theatre mode apply
+// Focus and theatre mode apply only while a game is on the board: being played, watched or reviewed,
+// not on the menus in front of them
+const gameOnBoard = name => ({
+  play: () => !$('match').hidden,
+  live: () => !$('play-game').hidden,
+  watch: () => !$('watch-actions').hidden,
+  review: () => !$('review').hidden,
+})[name]?.() ?? false;
+
+function syncGameview() {
+  document.body.classList.toggle('gameview', gameOnBoard(current));
+  applyModes();
+}
+new MutationObserver(syncGameview).observe(document.querySelector('main'), { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 let current = null;
 const AVATARS = ['👤', '😀', '😎', '🤓', '🧙', '🦁', '🐯', '🦅', '🐉', '🦄', '👑', '⚡', '🔥', '⭐', '💎', '🎯', '🏆', '🎮', '🎨', '🚀'];
 
@@ -26,9 +41,8 @@ function route() {
   const name = page in VIEWS ? page : 'play';
   if ((current === 'live' || current === 'watch') && name !== current) leaveLive();
   current = name;
-  document.body.classList.toggle('gameview', GAME_VIEWS.includes(name));
-  applyModes();
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `${name === 'watch' ? 'live' : name}-view`;
+  syncGameview();
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === `#${name === 'live' ? 'play' : name}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -39,6 +53,7 @@ function route() {
 }
 
 function showProfile() {
+  showSync();
   $('avatar').textContent = profile.avatar;
   $('username').value = profile.username;
   $('member-since').textContent = profile.memberSince;
@@ -127,6 +142,8 @@ initLive();
 initHub();
 initBackgrounds();
 initLibrary();
+initData();
+initSync(showProfile);
 initReview();
 initPuzzles();
 initLessons();
@@ -139,6 +156,7 @@ lichess.finishLogin().then(result => {
   if (result instanceof Error) toast('⚠️', 'Lichess sign-in', result.message);
   else if (result) {
     toast('♞', 'Signed in to Lichess', result.username);
+    syncProfile().then(() => toast('♞', 'Profile synced', 'Your Lichess ratings are in your profile.')).catch(() => {});
     location.hash = '#play';
   }
 }).catch(error => toast('⚠️', 'Lichess sign-in', error.message)).finally(route);

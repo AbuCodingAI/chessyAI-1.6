@@ -1,0 +1,125 @@
+// What the reviewed games add up to. Pure functions: no page, no storage.
+import { winPercent, gameAccuracy } from './analysis.js';
+
+const VALUE = { q: 9, r: 5, b: 3, n: 3 };
+export const PHASES = [['o', 'Opening'], ['m', 'Middlegame'], ['e', 'Endgame']];
+const UNRATED = new Set(['book', 'forced']);
+
+// o = opening, m = middlegame, e = endgame (little material left), from the position before the move
+export function phaseOf(fen, ply) {
+  let material = 0;
+  for (const ch of fen.split(' ')[0]) material += VALUE[ch.toLowerCase()] ?? 0;
+  if (material <= 16) return 'e';
+  return ply < 20 ? 'o' : 'm';
+}
+
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+// A reviewed game, small enough to keep many of them.
+// move: [side (0 white, 1 black), kind, win% lost, accuracy, hopeless (0/1), phase, white's eval in tens of centipawns]
+export function compactReview({ game, headers, result, notes, items, opening }) {
+  const moves = notes.map((note, i) => [
+    game.moves[i].color === 'w' ? 0 : 1, note.kind, Math.round(note.loss * 10) / 10, Math.round(note.accuracy), note.hopeless ? 1 : 0,
+    phaseOf(game.fens[i], i),
+    // items[i + 1] is scored for the side to move after the move
+    Math.round(clamp(game.moves[i].color === 'w' ? -items[i + 1].score : items[i + 1].score, -1500, 1500) / 10),
+  ]);
+  const sans = game.moves.map(m => m.san);
+  const mistakes = notes.map((note, i) => ({ note, i })).filter(({ note }) => ['mistake', 'blunder', 'missed'].includes(note.kind) && note.best)
+    .sort((a, b) => b.note.loss - a.note.loss).slice(0, 12)
+    .map(({ note, i }) => ({ ply: i, fen: game.fens[i], best: note.best, san: sans[i], kind: note.kind, side: game.moves[i].color === 'w' ? 0 : 1 }));
+  return {
+    key: [headers.White, headers.Black, headers.Date, headers.UTCTime ?? '', sans.length, sans.slice(0, 6).join('')].join('|'),
+    at: Date.now(), white: headers.White ?? '', black: headers.Black ?? '', date: headers.Date ?? '', result: result ?? '*',
+    opening: opening ?? headers.Opening ?? '', moves, mistakes,
+  };
+}
+
+// The names that appear in the most games first
+export function playerNames(records) {
+  const counts = new Map();
+  for (const r of records) for (const name of new Set([r.white, r.black])) if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}
+
+const sideOf = (record, player) => record.white === player ? 0 : record.black === player ? 1 : -1;
+const scoreOf = (record, side) => record.result === '1-0' ? (side === 0 ? 1 : 0) : record.result === '0-1' ? (side === 1 ? 1 : 0) : record.result === '1/2-1/2' ? 0.5 : null;
+const noteOf = m => ({ kind: m[1], accuracy: m[3], hopeless: !!m[4] });
+const rated = m => !UNRATED.has(m[1]) && !m[4];
+const mean = list => list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
+
+export function metrics(records, player) {
+  const games = [];
+  for (const record of records) {
+    const side = sideOf(record, player);
+    if (side < 0) continue;
+    const mine = record.moves.filter(m => m[0] === side);
+    games.push({ record, side, mine, score: scoreOf(record, side), accuracy: gameAccuracy(mine.map(noteOf)) });
+  }
+  games.sort((a, b) => a.record.at - b.record.at);
+  const all = games.flatMap(g => g.mine);
+  const ratedMoves = all.filter(rated);
+  const per100 = kinds => ratedMoves.length ? 100 * ratedMoves.filter(m => kinds.includes(m[1])).length / ratedMoves.length : null;
+
+  const phases = PHASES.map(([id, name]) => {
+    const moves = ratedMoves.filter(m => m[5] === id);
+    return { id, name, moves: moves.length, accuracy: moves.length >= 5 ? gameAccuracy(moves.map(noteOf)) : null, blunders: moves.length ? 100 * moves.filter(m => m[1] === 'blunder').length / moves.length : null };
+  });
+
+  // Winning positions (75% or better at some point): how many were won. Lost ones (25% or worse): how many were saved.
+  const won = [], lost = [];
+  for (const g of games) {
+    if (g.score === null) continue;
+    if (!g.record.moves.length) continue;
+    const wins = g.record.moves.map(m => winPercent((g.side === 0 ? 10 : -10) * m[6])); // my winning chances after each move
+    if (Math.max(...wins) >= 75) won.push(g.score === 1);
+    if (Math.min(...wins) <= 25) lost.push(g.score >= 0.5);
+  }
+  const conversion = won.length >= 2 ? 100 * won.filter(Boolean).length / won.length : null;
+  const resilience = lost.length >= 2 ? 100 * lost.filter(Boolean).length / lost.length : null;
+
+  const byOpening = new Map();
+  for (const g of games) {
+    const name = (g.record.opening || 'Unknown opening').split(':')[0].trim();
+    const entry = byOpening.get(name) ?? { name, games: 0, points: 0, scored: 0, accuracies: [] };
+    entry.games++;
+    if (g.score !== null) { entry.points += g.score; entry.scored++; }
+    if (g.accuracy !== null) entry.accuracies.push(g.accuracy);
+    byOpening.set(name, entry);
+  }
+  const openings = [...byOpening.values()].sort((a, b) => b.games - a.games).map(o => ({ name: o.name, games: o.games, score: o.scored ? 100 * o.points / o.scored : null, accuracy: mean(o.accuracies) }));
+
+  const blunderRate = per100(['blunder']), mistakeRate = per100(['mistake', 'blunder', 'missed']);
+  return {
+    games: games.length, accuracy: mean(games.map(g => g.accuracy).filter(a => a !== null)),
+    series: games.filter(g => g.accuracy !== null).map(g => g.accuracy),
+    phases, conversion, resilience, openings, blunderRate, mistakeRate,
+    wonCount: won.length, lostCount: lost.length,
+    safety: mistakeRate === null ? null : clamp(100 - 6 * mistakeRate, 0, 100),
+  };
+}
+
+// A few plain sentences about what stands out
+export function takeaways(m) {
+  const lines = [];
+  const phases = m.phases.filter(p => p.accuracy !== null).sort((a, b) => a.accuracy - b.accuracy);
+  if (phases.length >= 2) lines.push(`Your weakest phase is the ${phases[0].name.toLowerCase()} (${Math.round(phases[0].accuracy)}% accuracy); your best is the ${phases.at(-1).name.toLowerCase()} (${Math.round(phases.at(-1).accuracy)}%).`);
+  if (m.blunderRate !== null) lines.push(m.blunderRate < 1 ? 'You rarely blunder: fewer than one move in a hundred.' : `You blunder about once every ${Math.round(100 / m.blunderRate)} moves.`);
+  if (m.conversion !== null) lines.push(`You turned ${Math.round(m.conversion)}% of your winning positions (${m.wonCount} games) into wins.`);
+  if (m.resilience !== null) lines.push(`You saved ${Math.round(m.resilience)}% of the games where you were close to lost (${m.lostCount} games).`);
+  const known = m.openings.filter(o => o.games >= 2 && o.score !== null);
+  if (known.length >= 2) {
+    const best = [...known].sort((a, b) => b.score - a.score)[0], worst = [...known].sort((a, b) => a.score - b.score)[0];
+    if (best !== worst) lines.push(`Your best opening is the ${best.name} (${Math.round(best.score)}% of the points); the ${worst.name} has gone worst (${Math.round(worst.score)}%).`);
+  }
+  if (m.series.length >= 6) {
+    const half = Math.floor(m.series.length / 2), change = mean(m.series.slice(-half)) - mean(m.series.slice(0, half));
+    if (Math.abs(change) >= 2) lines.push(`Your accuracy is ${change > 0 ? 'up' : 'down'} ${Math.abs(Math.round(change))} points between your earlier and your later games.`);
+  }
+  return lines;
+}
+
+// The days until a mistake comes back after 1, 2, 3 ... right answers; a wrong answer starts over
+export const INTERVALS = [1, 3, 7, 21];
+export function nextBox(box, correct) { return correct ? Math.min(box + 1, INTERVALS.length) : 0; }
+export const dueIn = box => INTERVALS[Math.min(box, INTERVALS.length - 1)] * 86400000;

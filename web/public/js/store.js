@@ -20,6 +20,7 @@ export const settings = read('chessSettings', {
 export const profile = read('chessProfile', {
   username: 'ChessPlayer', avatar: '👤', memberSince: new Date().getFullYear(),
   rapidRating: 1200, blitzRating: 1200, bulletRating: 1200,
+  lichess: null, // the linked Lichess account, see sync.js
 });
 export const stats = read('chessStats', {
   gamesPlayed: 0, wins: 0, losses: 0, draws: 0, totalMoves: 0, streak: 0,
@@ -41,6 +42,13 @@ export function addHistory(game) {
 }
 
 // Hand-over between pages: a game that the review page should open
+export const reviews = read('chessReviews', []);       // reviewed games, in a compact form (see insights-data.js)
+export const mistakeBox = read('chessMistakeBox', {}); // your own mistakes being practised: { key: { box, due } }
+export function saveReviews() {
+  reviews.sort((a, b) => b.at - a.at);
+  reviews.length = Math.min(reviews.length, 120);
+  try { localStorage.setItem('chessReviews', JSON.stringify(reviews)); localStorage.setItem('chessMistakeBox', JSON.stringify(mistakeBox)); } catch { /* storage full: the reviews are simply not kept */ }
+}
 export const pending = { review: null };
 
 // The game in progress, so closing the tab does not lose it

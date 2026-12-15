@@ -342,6 +342,7 @@
           <div class="buttons">
             <button id="review-flip">Flip board</button>
             <button id="review-copy">Copy PGN</button>
+            <button id="review-copy-annotated" disabled>Copy annotated PGN</button>
           </div>
           <label class="field">Analysis speed
             <select id="review-speed">
@@ -386,6 +387,7 @@
         <a href="#learn" data-tab="lessons">Lessons</a>
         <a href="#learn/search" data-tab="search">Search</a>
         <a href="#learn/games" data-tab="games">Games database</a>
+        <a href="#learn/insights" data-tab="insights">Insights</a>
         <a href="#learn/blog" data-tab="blog">Blog</a>
       </div>
       <div class="page" id="lesson-list"></div>
@@ -408,6 +410,42 @@
           <button class="primary" id="search-go">Search</button>
         </div>
         <div class="found-list" id="search-results"></div>
+      </div>
+
+      <div class="page" id="learn-insights" hidden>
+        <div class="card" id="ins-empty" hidden>
+          <h2>Insights</h2>
+          <p>Review some of your games and this page fills in: your accuracy over time, your strong and weak phases, your openings, how well you win won games, and your own mistakes as puzzles.</p>
+          <p class="muted">Each reviewed game of 10 moves or more is kept in this browser for it.</p>
+          <a class="button primary" href="#review">Review a game</a>
+        </div>
+        <div id="ins-main">
+          <label class="field">Player <select id="ins-player"></select></label>
+          <div class="stats six" id="ins-stats"></div>
+          <div class="card"><h2>What the games say</h2><ul id="ins-notes"></ul></div>
+          <div class="card"><h2>Accuracy over time</h2><svg id="ins-graph" viewBox="0 0 320 90" role="img" aria-label="Accuracy of each reviewed game"></svg></div>
+          <div class="card"><h2>Your profile</h2><svg id="ins-radar" viewBox="-150 -115 300 230" role="img" aria-label="Spider chart of your skills"></svg></div>
+          <div class="card"><h2>By phase</h2><table id="ins-phase"></table></div>
+          <div class="card"><h2>Openings</h2><table id="ins-openings"></table></div>
+          <div class="card">
+            <h2>Learn from your mistakes</h2>
+            <p id="ins-practice-note"></p>
+            <div class="buttons"><button class="primary" id="ins-practice">Practise</button><button id="ins-practice-all">Practise all</button></div>
+          </div>
+          <p><button class="link" id="ins-clear">Forget the kept games</button></p>
+        </div>
+      </div>
+      <div class="game" id="ins-drill" hidden>
+        <div class="table"><div id="ins-board"></div></div>
+        <aside class="panel">
+          <h2>Your mistakes</h2>
+          <p class="muted" id="ins-left"></p>
+          <p id="ins-prompt"></p>
+          <p class="feedback" id="ins-feedback" aria-live="polite"></p>
+          <button class="primary big" id="ins-next" hidden>Next</button>
+          <button id="ins-skip">Show me</button>
+          <button id="ins-stop">Back to Insights</button>
+        </aside>
       </div>
 
       <div class="game" id="learn-games" hidden>
@@ -466,6 +504,21 @@
             <input id="username" maxlength="24" aria-label="Username">
             <p class="muted">Playing since <span id="member-since"></span></p>
           </div>
+        </div>
+        <div class="card" id="lichess-sync">
+          <h2>Lichess</h2>
+          <div id="ls-unlinked">
+            <p class="muted">Log in with your Lichess account to bring in your ratings and game counts. You sign in on Lichess itself; this site never sees your password.</p>
+            <button class="primary big" id="ls-login" type="button">Log in with Lichess to sync</button>
+          </div>
+          <div id="ls-linked" hidden>
+            <p><strong id="ls-title"></strong> · <a id="ls-open" target="_blank" rel="noopener noreferrer">open on Lichess</a> · synced <span id="ls-synced"></span></p>
+            <div class="stats six" id="ls-ratings"></div>
+            <p class="muted" id="ls-count"></p>
+            <div class="buttons"><button id="ls-sync">Sync now</button><button class="danger" id="ls-unlink">Log out and unlink</button></div>
+            <p class="muted" id="ls-expired" hidden>Your Lichess login has expired. Log in again to sync.</p>
+          </div>
+          <p class="feedback" id="ls-message" aria-live="polite"></p>
         </div>
         <div class="stats three">
           <div class="stat"><strong id="rapid-rating"></strong><small>Rapid</small></div>
@@ -544,7 +597,14 @@
           <p class="muted">Hides the menu and side panel while you play: just the board, the clocks and a few buttons.</p>
           <label class="toggle"><input type="checkbox" data-setting="theatreMode"> Theatre mode <small>(T)</small></label>
           <p class="muted">A big board on a dark stage, with the controls beside it.</p>
-          <p class="muted">Both apply on the Play, Live and Review pages. Press Esc or the button in the corner to leave them.</p>
+          <p class="muted">Both apply while a game is on the board (one you are playing, watching or reviewing), not on the menus. Press Esc or the button in the corner to leave them.</p>
+        </div>
+        <div class="card">
+          <h2>Your data</h2>
+          <p class="muted">Your profile, ratings, history, reviews and settings live in this browser. Save them to a file as a backup, or to move to another browser or computer. Your Lichess login is never included.</p>
+          <div class="buttons"><button id="data-export">Export my data</button><button id="data-import">Import from a file…</button></div>
+          <input type="file" id="data-file" accept="application/json,.json" hidden>
+          <p class="feedback" id="data-message" aria-live="polite"></p>
         </div>
         <div class="card">
           <h2>Gameplay</h2>

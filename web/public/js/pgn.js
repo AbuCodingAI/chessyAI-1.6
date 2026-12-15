@@ -17,6 +17,33 @@ export function buildPgn({ headers = {}, sans, result = '*', variant = 'standard
     `\n\n${text.join(' ')} ${result}\n`;
 }
 
+// A PGN with the review in it: a symbol (NAG) and a comment after each move that stands out, and the engine's
+// evaluation after every move. notes[i]: { kind, loss }; evals[i]: the evaluation after move i for White, as text
+// ("0.31", "#3"); bests[i]: the engine's move there, in SAN.
+const NAGS = { brilliant: 3, great: 1, inaccuracy: 6, mistake: 2, missed: 2, blunder: 4 };
+const NAMES = { brilliant: 'Brilliant', great: 'Great move', inaccuracy: 'Inaccuracy', mistake: 'Mistake', missed: 'Missed', blunder: 'Blunder' };
+export function buildAnnotatedPgn({ headers = {}, sans, result = '*', variant = 'standard', notes = [], evals = [], bests = [] }) {
+  const tags = { Event: 'Chessy game', Site: 'Chessy', ...headers, Result: result, Annotator: 'Chessy engine review' };
+  if (variant !== 'standard') tags.Variant = VARIANT_NAMES[variant];
+  const text = [];
+  let afterComment = false;
+  sans.forEach((san, i) => {
+    const note = notes[i];
+    const parts = [];
+    if (evals[i] !== undefined) parts.push(`[%eval ${evals[i]}]`);
+    if (note && NAMES[note.kind]) {
+      parts.push(`${NAMES[note.kind]}.`);
+      if (['inaccuracy', 'mistake', 'missed', 'blunder'].includes(note.kind) && bests[i]) parts.push(`Best was ${bests[i]}.`);
+    }
+    // a move after a comment needs its number again, also for Black
+    const number = i % 2 === 0 ? `${i / 2 + 1}. ` : afterComment ? `${(i + 1) / 2}... ` : '';
+    const nag = note && NAGS[note.kind] ? ` $${NAGS[note.kind]}` : '';
+    text.push(`${number}${san}${nag}${parts.length ? ` {${parts.join(' ').replace(/[{}]/g, '')}}` : ''}`);
+    afterComment = parts.length > 0;
+  });
+  return Object.entries(tags).map(([key, value]) => `[${key} "${quote(value)}"]`).join('\n') + `\n\n${text.join(' ')} ${result}\n`;
+}
+
 // First game of a PGN text: { headers, sans, result }
 export function parsePgn(text) {
   const headers = {};

@@ -4,10 +4,11 @@ import * as lichess from './lichess.js';
 import { Board } from './board.js';
 import { parsePgn, variantOf } from './pgn.js';
 import { pending } from './store.js';
+import { initInsights, showInsights } from './insights.js';
 import { Chess } from '/vendor/chess.js';
 
 const $ = id => document.getElementById(id);
-const TABS = ['lessons', 'search', 'games', 'blog'];
+const TABS = ['lessons', 'search', 'games', 'insights', 'blog'];
 let tab = 'lessons';
 let board = null;
 let line = []; // the moves (UCI) of the position shown in the games database
@@ -20,6 +21,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 export function initLibrary() {
+  initInsights();
   $('search-go').onclick = search;
   for (const id of ['search-player', 'search-vs']) $(id).onkeydown = event => { if (event.key === 'Enter') search(); };
   $('db-back').onclick = () => { line.pop(); loadPosition(); };
@@ -35,7 +37,9 @@ export function showTab(name) {
   for (const link of document.querySelectorAll('#learn-tabs a')) link.setAttribute('aria-selected', String(link.dataset.tab === tab));
   const studying = !$('drill').hidden || !$('lesson').hidden;
   $('lesson-list').hidden = tab !== 'lessons' || studying;
-  for (const id of ['search', 'games', 'blog']) $(`learn-${id}`).hidden = tab !== id;
+  for (const id of ['search', 'games', 'insights', 'blog']) $(`learn-${id}`).hidden = tab !== id;
+  if (tab !== 'insights') $('ins-drill').hidden = true;
+  else showInsights();
   if (tab === 'games') { board ||= new Board($('db-board'), () => {}); loadPosition(); }
   if (tab === 'blog' && !blogLoaded.official) loadBlog('official');
   return tab === 'lessons';

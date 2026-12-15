@@ -133,6 +133,16 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.equal(kind(view(900, 'e2e4'), 'd2d4', -300), 'blunder');     // +9 became -3: the game is gone
   assert.equal(kind(view(250, 'e2e4'), 'd2d4', 100), 'mistake');      // not enough was on offer to be a miss
   assert.equal(kind(view(0, 'e2e4'), 'd2d4', -(MATE - 2)), 'blunder'); // allowing mate
+  // not finding a sacrifice is only a miss, and costs half
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -300, { missedSacrifice: true }), 'missed');
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -120, { missedSacrifice: true }), 'missed');
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -60, { missedSacrifice: true }), 'inaccuracy'); // small slips stay as they are
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -300, { allowedSacrifice: true }), 'mistake'); // the punishment was a sacrifice
+  assert.equal(kind(view(0, 'e2e4'), 'd2d4', -120, { allowedSacrifice: true }), 'mistake');
+  {
+    const graded = facts => classify({ uci: 'd2d4', color: 'w' }, view(0, 'e2e4'), { score: 300 }, facts);
+    assert.ok(graded({ missedSacrifice: true }).accuracy > graded({}).accuracy + 10);
+  }
   assert.ok(KINDS.includes('brilliant') && KINDS.includes('book') && KINDS.includes('missed'));
 
   // a whole game: White blunders on move 3, Black's reply is not best but still wins
@@ -157,6 +167,15 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.ok(performanceRating(row('good', 85, 20)) > performanceRating(row('mistake', 60, 20)));
   assert.equal(performanceRating(row('best', 100, 5)), null); // too few moves to say
   assert.equal(performanceRating(row('book', 100, 30)), null); // book moves say nothing
+  // a strong player's one slip in a short game does not erase what is known about them
+  {
+    const game = [...row('best', 98, 9), ...row('blunder', 28, 1)];
+    const alone = performanceRating(game), anchored = performanceRating(game, 2800);
+    assert.ok(alone < 1900 && anchored > alone + 500 && anchored < 2800, `${alone} ${anchored}`);
+    const long = [...row('best', 98, 80), ...row('blunder', 28, 1)];
+    assert.ok(performanceRating(long, 2800) > 2400);
+    assert.equal(performanceRating(row('best', 100, 5), 2800), null);
+  }
   // two blunders among nine decent moves is a bad game, not a beginner's one
   const short = [...row('best', 95, 9), ...row('blunder', 3, 2)];
   assert.ok(analysis.gameAccuracy(short) > 50 && analysis.gameAccuracy(short) < 65);
@@ -165,6 +184,72 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.ok(analysis.gameAccuracy([...row('best', 95, 29), ...row('blunder', 0, 1)]) < 85);
 }
 console.log('grading ok');
+
+// Export and import of your data
+{
+  const { buildExport, parseImport } = await loadSite('data.js');
+  const fake = { chessProfile: '{"username":"Me"}', chessReviews: '[1,2]', lichessAuth: '{"token":"SECRET"}', chessBackgroundImage: 'data:xxx' };
+  const storage = { getItem: key => fake[key] ?? null };
+  const text = buildExport(storage, new Date('2026-01-02T03:04:05Z'));
+  assert.ok(!text.includes('SECRET') && !text.includes('data:xxx'), 'the login and the picture stay out');
+  const { entries, count } = parseImport(text);
+  assert.equal(count, 2);
+  assert.deepEqual(JSON.parse(entries.chessProfile), { username: 'Me' });
+  assert.throws(() => parseImport('not json'), /not a Chessy data file/);
+  assert.throws(() => parseImport('{"format":"other","data":{}}'), /not a Chessy data file/);
+  assert.throws(() => parseImport(JSON.stringify({ format: 'chessy-data', version: 9, data: { chessProfile: {} } })), /newer/);
+  assert.throws(() => parseImport(JSON.stringify({ format: 'chessy-data', version: 1, data: { somethingElse: 1 } })), /nothing in it/);
+  assert.equal(Object.keys(parseImport(JSON.stringify({ format: 'chessy-data', version: 1, data: { chessProfile: {}, lichessAuth: { token: 'x' } } })).entries).join(), 'chessProfile'); // unknown keys are ignored
+  // an annotated PGN keeps the moves and adds the review
+  const { buildAnnotatedPgn, parsePgn } = await loadSite('pgn.js');
+  const pgn = buildAnnotatedPgn({ headers: { White: 'A', Black: 'B' }, sans: ['e4', 'e5', 'Nf3', 'Nc6'], result: '1-0',
+    notes: [{ kind: 'best' }, { kind: 'blunder' }, { kind: 'brilliant' }, { kind: 'good' }], evals: ['0.30', '2.10', '2.20', '2.00'], bests: ['e4', 'd5', 'Nf3', 'Nc6'] });
+  assert.match(pgn, /1\. e4 \{\[%eval 0\.30\]\} 1\.\.\. e5 \$4 \{\[%eval 2\.10\] Blunder\. Best was d5\.\}/);
+  assert.deepEqual(parsePgn(pgn).sans, ['e4', 'e5', 'Nf3', 'Nc6']); // and it can still be read back
+  console.log('data ok');
+}
+
+// Insights: what reviewed games add up to
+{
+  const { phaseOf, metrics, takeaways, playerNames, compactReview, nextBox, dueIn } = await loadSite('insights-data.js');
+  assert.equal(phaseOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 0), 'o');
+  assert.equal(phaseOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 30), 'm');
+  assert.equal(phaseOf('8/5k2/8/8/3K4/8/R7/8 w - - 0 60', 10), 'e');
+  // a move: [side, kind, loss, accuracy, hopeless, phase, white eval in tens of centipawns]
+  const game = (name, at, result, moves, opening = 'Italian Game: Giuoco Piano') => ({ key: `${name}${at}`, at, white: name, black: 'Rival', date: '', result, opening, moves, mistakes: [] });
+  const good = Array.from({ length: 12 }, (_, i) => [i % 2, 'best', 0, 100, 0, i < 4 ? 'o' : 'm', 0]);
+  const wonThenLost = [...good.slice(0, 6), ...Array.from({ length: 6 }, (_, i) => [i % 2, 'good', 1, 95, 0, 'm', 60])]; // white is +6.0 and then...
+  const records = [game('Me', 1, '1-0', wonThenLost), game('Me', 2, '0-1', wonThenLost, 'Sicilian Defense'), game('Me', 3, '1-0', wonThenLost), game('Other', 4, '1/2-1/2', good)];
+  assert.deepEqual(playerNames(records).slice(0, 2), ['Rival', 'Me']); // Rival is in all four games
+  const m = metrics(records, 'Me');
+  assert.equal(m.games, 3);
+  assert.equal(m.wonCount, 3);
+  assert.ok(Math.abs(m.conversion - 66.67) < 0.1, 'won two of three winning positions');
+  assert.equal(m.openings[0].name, 'Italian Game');
+  assert.equal(m.openings[0].games, 2);
+  assert.ok(takeaways(m).some(line => /winning positions/.test(line)));
+  assert.equal(metrics(records, 'Nobody').games, 0);
+  // black sees the evaluation from its own side
+  const asBlack = metrics([{ ...records[0], white: 'Rival', black: 'Me', result: '0-1' }], 'Me');
+  assert.equal(asBlack.lostCount, 1); // +6.0 for white is -6.0 for black
+  assert.equal(asBlack.wonCount, 0);
+  assert.equal(asBlack.resilience, null);
+  assert.equal(nextBox(0, true), 1);
+  assert.equal(nextBox(3, true), 4);
+  assert.equal(nextBox(3, false), 0);
+  assert.equal(dueIn(0), 86400000);
+  // a whole game shrinks to its essentials
+  const { replay } = await loadSite('pgn.js');
+  const played = replay({ sans: 'e4 e5 Nf3 Nc6'.split(' ') });
+  const notes = played.moves.map(() => ({ kind: 'best', loss: 0, accuracy: 100, hopeless: false, best: 'e2e4' }));
+  notes[3] = { kind: 'blunder', loss: 20, accuracy: 10, hopeless: false, best: 'f1c4' };
+  const items = Array.from({ length: 5 }, () => ({ score: 30 }));
+  const record = compactReview({ game: played, headers: { White: 'A', Black: 'B' }, result: '1-0', notes, items });
+  assert.equal(record.moves.length, 4);
+  assert.deepEqual(record.moves[0], [0, 'best', 0, 100, 0, 'o', -3]);
+  assert.deepEqual(record.mistakes.map(x => [x.ply, x.best, x.side]), [[3, 'f1c4', 1]]);
+  console.log('insights ok');
+}
 
 // Facts about moves: sacrifices, underpromotions, recaptures
 {

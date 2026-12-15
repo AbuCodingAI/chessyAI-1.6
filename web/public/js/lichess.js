@@ -204,7 +204,9 @@ export async function exportGame(id) {
     startFen: game.initialFen && game.initialFen !== 'startpos' ? game.initialFen : null,
     sans: (game.moves || '').split(' ').filter(Boolean), result,
     headers: {
-      White: name('white'), Black: name('black'), Event: `${game.speed ?? ''} ${game.rated ? 'rated' : 'casual'}`.trim(),
+      White: name('white'), Black: name('black'),
+      ...(game.players?.white?.rating ? { WhiteElo: String(game.players.white.rating) } : {}),
+      ...(game.players?.black?.rating ? { BlackElo: String(game.players.black.rating) } : {}), Event: `${game.speed ?? ''} ${game.rated ? 'rated' : 'casual'}`.trim(),
       Site: `${host()}/${game.id}`, Date: new Date(game.createdAt).toISOString().slice(0, 10).replace(/-/g, '.'),
       WhiteElo: game.players?.white?.rating ?? '?', BlackElo: game.players?.black?.rating ?? '?',
       ...(game.opening ? { Opening: game.opening.name, ECO: game.opening.eco } : {}),
