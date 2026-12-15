@@ -25,7 +25,7 @@ What the site does:
 
 - **Play** Chessy and other bots, and the variants (Antichess, Crazyhouse, Three-check, Horde, Chocker's rules).
 - **Live** games on Lichess: watch games, or sign in and play (Lichess OAuth, no password stored).
-- **Review** any game (Lichess, a pasted PGN or one played here). Every move gets a grade (brilliant, great, best, excellent, good, book, inaccuracy, mistake, missed, blunder), with opening names, accuracy, a performance rating and an evaluation graph.
+- **Review** any game (Lichess, a pasted PGN or one played here). Every move gets a grade (brilliant, great, best, excellent, good, book, inaccuracy, mistake, missed, blunder), with opening names, accuracy, a performance rating and an evaluation graph. Move a piece on the review board to branch off and see what would have happened.
 - **Puzzles** (with a rating per theme), **lessons**, and fourteen **trainers** under Learn: conversion, defence, endgames, closed, open and middlegame positions, puzzle rush, sacrifices, tactic-or-bluff, mate patterns, against the clock, square spotting, chess vision and openings.
 - Focus mode (`Z`) and theatre mode (`T`); press `?` for the shortcuts.
 

@@ -5,7 +5,7 @@ import { Board } from './board.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
 import { parsePgn, variantOf, replay, positionAfter, buildPgn } from './pgn.js';
-import { annotate, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
+import { annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts } from './tactics.js';
 import { loadOpenings, theory } from './openings.js';
 import { history as savedGames, pending } from './store.js';
@@ -20,7 +20,9 @@ let review = null; // the game being looked at
 let sourceId = null; // a Lichess game id, so the address can be shared
 
 export function initReview() {
-  board = new Board($('review-board'), () => {});
+  board = new Board($('review-board'), branchMove);
+  $('branch-back').onclick = () => go(review.branch.from);
+  $('branch-best').onclick = playBest;
   $('review-user').value = localStorage.getItem('lichessUser') || '';
   $('review-load-games').onclick = loadGameList;
   $('review-user').onkeydown = event => { if (event.key === 'Enter') loadGameList(); };
@@ -160,6 +162,7 @@ function open(record, address) {
   review = {
     game, headers: record.headers || {}, result: record.result || '*', ply: 0,
     orientation: 'w', items: [], progress: 0,
+    branches: [], branch: null, evals: new Map(),
     startTurn: record.startFen ? record.startFen.split(' ')[1] : 'w',
   };
   show();
@@ -246,9 +249,181 @@ function notes() {
 function go(ply) {
   const total = review.game.moves.length;
   review.ply = Math.max(0, Math.min(total, ply));
+  review.branch = null; // the game itself again
   render();
 }
-const step = delta => review && go(review.ply + delta);
+
+// Arrows and buttons step through a branch while one is open; stepping back past
+// its first move returns to the game
+function step(delta) {
+  if (!review) return;
+  const branch = review.branch;
+  if (!branch) return go(review.ply + delta);
+  if (Math.abs(delta) > 1) { branch.at = delta < 0 ? 1 : branch.moves.length; return render(); }
+  if (branch.at + delta < 1) return go(branch.from);
+  branch.at = Math.min(branch.moves.length, branch.at + delta);
+  render();
+}
+
+// ---------- branches: "what if I had played this instead?" ----------
+
+const uciOf = move => move.from + move.to + (move.promotion || '');
+
+// The moves (UCI) from the start of the game to a point in a branch
+function lineTo(branch, count) {
+  return [...review.game.moves.slice(0, branch.from).map(m => m.uci), ...branch.moves.slice(0, count).map(m => m.uci)];
+}
+
+const boardAt = (branch, count) => {
+  const game = positionAfter(review.game, branch.from);
+  for (const m of branch.moves.slice(0, count)) game.move({ from: m.from, to: m.to, promotion: m.promotion });
+  return game;
+};
+
+// A move made on the review board: follow the game or the branch if it is the
+// next move there, otherwise start a branch (keeping the one left behind)
+function branchMove({ from, to, promotion }) {
+  if (!review || review.game.variant !== 'standard') return;
+  const uci = from + to + (promotion || '');
+  let branch = review.branch;
+  if (!branch && review.game.moves[review.ply]?.uci === uci) return go(review.ply + 1);
+  if (branch && branch.moves[branch.at]?.uci === uci) { branch.at++; return render(); }
+
+  const position = branch ? boardAt(branch, branch.at) : positionAfter(review.game, review.ply);
+  const played = position.move({ from, to, promotion });
+  const move = { uci: uciOf(played), from: played.from, to: played.to, promotion: played.promotion, san: played.san, color: played.color };
+
+  if (branch && branch.at === branch.moves.length) {
+    branch.moves.push(move);
+    branch.at++;
+  } else {
+    const start = branch ? branch.from : review.ply;
+    const moves = [...(branch ? branch.moves.slice(0, branch.at) : []), move];
+    const text = moves.map(m => m.uci).join(' ');
+    branch = review.branches.find(b => b.from === start && b.moves.map(m => m.uci).join(' ').startsWith(text));
+    if (!branch) {
+      branch = { from: start, moves, at: moves.length };
+      review.branches.push(branch);
+    }
+    branch.at = moves.length;
+    review.branch = branch;
+    review.ply = start;
+  }
+  render();
+}
+
+// The engine's view of the position after these moves: what is already known,
+// or null while it is being worked out
+function viewOf(line) {
+  const mainLine = line.every((uci, i) => review.game.moves[i]?.uci === uci);
+  if (mainLine && review.items[line.length]) return review.items[line.length];
+  const key = line.join(' ');
+  const current = review;
+  if (current.evals.has(key)) return current.evals.get(key);
+  current.evals.set(key, null);
+  const game = current.game.startFen ? new Chess(current.game.startFen) : new Chess();
+  for (const uci of line) game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  if (game.isGameOver()) {
+    const over = { score: game.isCheckmate() ? -32000 : 0, best: null };
+    current.evals.set(key, over);
+    return over;
+  }
+  engine.evaluate({ fen: current.game.startFen ?? undefined, moves: line, nodes: Number($('review-speed').value) })
+    .then(found => {
+      current.evals.set(key, found);
+      if (review === current) render();
+    })
+    .catch(error => { current.evals.delete(key); message(error.message); });
+  return null;
+}
+
+function gradeOf(branch, index) {
+  const before = viewOf(lineTo(branch, index)), after = viewOf(lineTo(branch, index + 1));
+  if (!before || !after) return null;
+  const start = boardAt(branch, index).fen(), end = boardAt(branch, index + 1).fen();
+  const move = branch.moves[index];
+  const facts = moveFacts([start, end], [move])[0];
+  return classify(move, before, after, { ...facts, forced: facts.legalCount === 1 });
+}
+
+function playBest() {
+  const branch = review?.branch;
+  if (!branch) return;
+  const best = viewOf(lineTo(branch, branch.at))?.best;
+  if (best) branchMove({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] });
+}
+
+const numbered = (ply, move) => `${Math.floor(ply / 2) + 1}${move.color === 'w' ? '.' : '…'} ${move.san}`;
+
+// What the branch panel, the board and the note show while a branch is open
+function renderBranch() {
+  const branch = review.branch;
+  const { orientation } = review;
+  const position = boardAt(branch, branch.at);
+  const view = viewOf(lineTo(branch, branch.at));
+  const last = branch.moves[branch.at - 1];
+  const note = gradeOf(branch, branch.at - 1);
+  const arrows = view?.best && view.best !== 'none' ? [{ from: view.best.slice(0, 2), to: view.best.slice(2, 4), color: ARROW }] : [];
+  board.show({
+    game: position, orientation, movable: 'both', lastMove: { from: last.from, to: last.to }, arrows,
+    badges: note ? [{ square: last.to, kind: note.kind, text: ICONS[note.kind], title: LABELS[note.kind] }] : [],
+  });
+
+  const white = view ? (position.turn() === 'w' ? view.score : -view.score) : undefined;
+  $('eval-bar').classList.toggle('waiting', white === undefined);
+  $('eval-fill').style.height = `${white === undefined ? 50 : winPercent(white)}%`;
+  $('eval-text').textContent = white === undefined ? '…' : showScore(white);
+
+  let line = `Branch: ${numbered(branch.from + branch.at - 1, last)}`;
+  if (position.isCheckmate()) line += ' Checkmate.';
+  else if (!note) line += ' Thinking…';
+  else {
+    line += `${SYMBOLS[note.kind]} ${LABELS[note.kind]}.`;
+    if (note.loss >= 1) line += ` Gives up ${note.loss.toFixed(0)}% winning chance.`;
+    let reply = null;
+    try { reply = view.best && boardAt(branch, branch.at).move({ from: view.best.slice(0, 2), to: view.best.slice(2, 4), promotion: view.best[4] }); } catch { /* no move */ }
+    if (reply) line += ` Best reply: ${reply.san} (${showScore(white)}).`;
+  }
+  $('review-note').className = `status ${note ? `kind-${note.kind}` : ''}`;
+  fitNote($('review-note'), line);
+  $('branch-best').disabled = !view?.best || position.isGameOver();
+}
+
+// The open branch's moves, and every branch tried in this game
+function branchPanel() {
+  const panel = $('review-branch');
+  const branch = review.branch;
+  panel.hidden = review.game.variant !== 'standard';
+  $('branch-hint').hidden = review.branches.length > 0;
+  $('branch-open').hidden = !branch;
+  if (branch) {
+    const actual = review.game.moves[branch.from];
+    $('branch-title').textContent = actual ?
+      `What if ${numbered(branch.from, branch.moves[0])} instead of ${actual.san}?` : `What if the game had gone on with ${branch.moves[0].san}?`;
+    $('branch-moves').replaceChildren(...branch.moves.map((move, i) => {
+      const button = document.createElement('button');
+      const note = gradeOf(branch, i);
+      button.className = `ply ${note?.kind ?? ''}${i + 1 === branch.at ? ' current' : ''}`;
+      button.textContent = `${i === 0 || move.color === 'w' ? numbered(branch.from + i, move) : move.san}${note ? SYMBOLS[note.kind] : ''}`;
+      button.onclick = () => { branch.at = i + 1; render(); };
+      return button;
+    }));
+  }
+  $('branch-list').replaceChildren(...review.branches.map(saved => {
+    const row = document.createElement('div');
+    const open = Object.assign(document.createElement('button'), { type: 'button', className: saved === branch ? 'current' : '' });
+    open.textContent = saved.moves.map((m, i) => (i === 0 || m.color === 'w' ? numbered(saved.from + i, m) : m.san)).join(' ');
+    open.onclick = () => { review.branch = saved; review.ply = saved.from; saved.at = saved.moves.length; render(); };
+    const drop = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕', title: 'Delete this branch' });
+    drop.onclick = () => {
+      review.branches = review.branches.filter(b => b !== saved);
+      if (review.branch === saved) return go(saved.from);
+      render();
+    };
+    row.append(open, drop);
+    return row;
+  }));
+}
 
 export function reviewKey(key) {
   if (!review) return;
@@ -281,8 +456,8 @@ function render() {
   const arrow = item?.best && game.variant === 'standard' ? [{ from: item.best.slice(0, 2), to: item.best.slice(2, 4), color: ARROW }] : [];
   const badge = here && graded[ply - 1] ? [{ square: here.to, kind: graded[ply - 1].kind, text: ICONS[graded[ply - 1].kind], title: LABELS[graded[ply - 1].kind] }] : [];
   review.graded = graded;
-  board.show({
-    game: positionAfter(game, ply), orientation, movable: null,
+  if (!review.branch) board.show({
+    game: positionAfter(game, ply), orientation, movable: game.variant === 'standard' ? 'both' : null,
     lastMove: here ? { from: here.from, to: here.to } : null, arrows: arrow, badges: badge,
   });
 
@@ -329,8 +504,11 @@ function render() {
   });
   $('review-moves').replaceChildren(...list);
   $('review-moves').querySelector('.current')?.scrollIntoView({ block: 'nearest' });
-  for (const id of ['review-first', 'review-prev']) $(id).disabled = ply === 0;
-  for (const id of ['review-next', 'review-last']) $(id).disabled = ply === moves.length;
+  const branch = review.branch;
+  branchPanel();
+  if (branch) renderBranch();
+  for (const id of ['review-first', 'review-prev']) $(id).disabled = branch ? id === 'review-first' && branch.at === 1 : ply === 0;
+  for (const id of ['review-next', 'review-last']) $(id).disabled = branch ? branch.at === branch.moves.length : ply === moves.length;
 }
 
 const pawns = cp => (cp / 100).toFixed(1);

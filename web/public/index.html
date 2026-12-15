@@ -178,15 +178,13 @@
                   <option value="threecheck">Three-check</option>
                 </select>
               </label>
-              <label class="field">Time (minutes + seconds per move)
+              <label class="field">Time (minutes + increment: seconds added after each move)
                 <select id="seek-time">
-                  <option value="8+0">8 + 0 Rapid</option>
-                  <option value="5+5">5 + 5 Rapid</option>
-                  <option value="10+0" selected>10 + 0 Rapid</option>
-                  <option value="10+5">10 + 5 Rapid</option>
-                  <option value="15+10">15 + 10 Rapid</option>
-                  <option value="30+0">30 + 0 Classical</option>
-                  <option value="30+20">30 + 20 Classical</option>
+                  <option value="5+5">5 + 5 · 5 min, 5 s increment</option>
+                  <option value="10+0" selected>10 + 0 · 10 min, no increment</option>
+                  <option value="15+10">15 + 10 · 15 min, 10 s increment</option>
+                  <option value="25+0">25 + 0 · 25 min, no increment</option>
+                  <option value="30+0">30 + 0 · 30 min, no increment</option>
                 </select>
               </label>
               <p class="muted">Lichess only lets outside apps find opponents for Rapid and slower games. For bullet and blitz, play on lichess.org and watch or review here.</p>
@@ -272,6 +270,18 @@
         <aside class="panel">
           <progress id="review-progress" max="1" value="0" hidden></progress>
           <p class="status" id="review-note" aria-live="polite"></p>
+          <div id="review-branch" class="branch">
+            <p class="muted" id="branch-hint">Move a piece on the board to try a different move and see what would have happened.</p>
+            <div id="branch-open" hidden>
+              <strong id="branch-title"></strong>
+              <div class="moves branch-moves" id="branch-moves"></div>
+              <div class="buttons">
+                <button id="branch-best">Play best move</button>
+                <button id="branch-back" class="primary">Back to the game</button>
+              </div>
+            </div>
+            <div id="branch-list"></div>
+          </div>
           <div id="review-report">
             <p class="opening" id="report-opening"></p>
             <table class="summary" id="report-table">

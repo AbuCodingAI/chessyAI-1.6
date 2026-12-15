@@ -354,3 +354,13 @@ body.gameview.focus .modeswitch { display: none; }
 #puzzle-graph { width: 100%; height: 60px; color: var(--accent); margin-top: .6rem; }
 #puzzle-themes { list-style: none; padding: 0; margin: .4rem 0 0; font-size: .85rem; }
 #puzzle-themes li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: .15rem 0; }
+
+/* branches in the review */
+.branch { display: flex; flex-direction: column; gap: .4rem; }
+.branch[hidden], #branch-open[hidden], #branch-hint[hidden] { display: none; }
+.moves.branch-moves { display: flex; flex-wrap: wrap; height: auto; max-height: 90px; margin: .3rem 0; gap: .15rem; }
+#branch-list { display: flex; flex-direction: column; gap: .25rem; max-height: 110px; overflow-y: auto; }
+#branch-list div { display: flex; gap: .25rem; }
+#branch-list button { padding: .25rem .5rem; font-size: .8rem; }
+#branch-list button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#branch-list button.current { border-color: var(--accent); }

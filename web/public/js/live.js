@@ -280,7 +280,9 @@ async function listenForGames() {
   eventAbort = abort;
   try {
     for await (const event of await lichess.events(abort.signal)) {
-      if (event.type === 'gameStart' && !playing) {
+      // Lichess reports every game you have under way, including ones outside apps may
+      // not play (bullet, blitz, correspondence started on lichess.org): leave those be
+      if (event.type === 'gameStart' && !playing && event.game.compat?.board !== false && !refused.has(event.game.gameId)) {
         seekAbort?.abort();
         seekAbort = null;
         openGame(event.game.gameId);
@@ -330,6 +332,17 @@ function applyUci(game, uci) {
   return game.move({ from: fixed.slice(0, 2), to: fixed.slice(2, 4), promotion: fixed[4] });
 }
 
+const refused = new Set(); // games Lichess would not let us play
+
+// Gives up on a game, saying why, and returns to the lobby
+function drop(live, reason) {
+  refused.add(live.id);
+  if (playing !== live) return;
+  playing = null;
+  showPlay();
+  say('play-message', reason, true);
+}
+
 async function openGame(id) {
   const abort = new AbortController();
   const live = { id, abort, over: false, ucis: [], orientation: 'w', clocks: null, started: false };
@@ -337,6 +350,7 @@ async function openGame(id) {
   showPlay();
   let retry = 0;
   while (!live.over && playing === live && !abort.signal.aborted) {
+    let reason = 'Lichess closed the connection.';
     try {
       for await (const line of await lichess.boardGame(id, abort.signal)) {
         retry = 0;
@@ -347,10 +361,16 @@ async function openGame(id) {
       }
     } catch (error) {
       if (error.name === 'AbortError') return;
-      if (error.status === 404 || error.status === 401) { say('play-message', error.message, true); return; }
+      // a refusal will not change by asking again (429 is only "slow down")
+      if (error.status >= 400 && error.status < 500 && error.status !== 429) {
+        drop(live, `Lichess would not open this game: ${error.message}`);
+        return;
+      }
+      console.warn('Lichess game stream:', error);
+      reason = error.message;
     }
     if (live.over || playing !== live) return;
-    say('play-message', 'Connection lost. Reconnecting…', true);
+    say('play-message', `Connection lost (${reason}) Reconnecting…`, true);
     await new Promise(done => setTimeout(done, Math.min(8000, 1000 * ++retry)));
   }
 }
