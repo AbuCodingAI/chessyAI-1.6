@@ -4,7 +4,7 @@ import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { LESSONS } from './lesson-data.js';
 import { lessons, save, sound, toast, pending } from './store.js';
-import { drillCards, drillOpen, showDrill, initDrills, playPosition } from './drills/index.js';
+import { drillCards, drillOpen, showDrill, initDrills, playPosition, openDrillById } from './drills/index.js';
 
 const $ = id => document.getElementById(id);
 let board;
@@ -23,6 +23,11 @@ export function showLessons(param = '') {
     return card;
   }));
   $('lesson-list').append(...drillCards());
+  if (pending.drill) {
+    const id = pending.drill;
+    pending.drill = null;
+    openDrillById(id);
+  }
   if (pending.position) {
     const position = pending.position;
     pending.position = null;

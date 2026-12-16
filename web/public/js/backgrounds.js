@@ -14,6 +14,7 @@ export const BACKGROUNDS = [
   { id: 'chalk', name: 'Chalkboard', css: 'repeating-linear-gradient(0deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 90px), repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 90px), radial-gradient(ellipse at 30% 20%, #3f6150, #1d3128 75%)' },
   { id: 'night', name: 'Night', css: 'radial-gradient(1.5px 1.5px at 20% 30%, #fff9, transparent), radial-gradient(1px 1px at 70% 60%, #fff8, transparent), radial-gradient(1.5px 1.5px at 45% 80%, #fff9, transparent), radial-gradient(1px 1px at 85% 15%, #fff8, transparent), linear-gradient(#070b1a, #17254f)' },
   { id: 'dawn', name: 'Dawn', css: 'linear-gradient(170deg, #ffd9b8 0%, #f6a6b5 40%, #7b6fc4 100%)' },
+  { id: 'aurora', name: 'Aurora', css: 'url(backgrounds/aurora.jpg) center / cover no-repeat' },
   { id: 'marble', name: 'Marble', css: 'radial-gradient(ellipse at 20% 10%, #ffffff, transparent 55%), radial-gradient(ellipse at 90% 80%, #cfd3d8, transparent 60%), linear-gradient(120deg, #e9ebee, #c7ccd2 50%, #eceef1)' },
 ];
 

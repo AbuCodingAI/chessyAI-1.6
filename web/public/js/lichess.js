@@ -193,7 +193,7 @@ export async function mastersGame(id) {
 
 // One game, ready for the review page: { variant, startFen, sans, headers, result }
 export async function exportGame(id) {
-  const game = await get(`/game/export/${safeId(id)}?moves=true&opening=true&tags=true`);
+  const game = await get(`/game/export/${safeId(id)}?moves=true&opening=true&tags=true&clocks=true`);
   const name = side => {
     const player = game.players?.[side] ?? {};
     return player.user?.name ?? (player.aiLevel ? `Stockfish level ${player.aiLevel}` : 'Anonymous');
@@ -203,6 +203,7 @@ export async function exportGame(id) {
     variant: ourVariant(game.variant), variantName: game.variant,
     startFen: game.initialFen && game.initialFen !== 'startpos' ? game.initialFen : null,
     sans: (game.moves || '').split(' ').filter(Boolean), result,
+    clocks: game.clocks ?? null, increment: game.clock?.increment ?? 0,
     headers: {
       White: name('white'), Black: name('black'),
       ...(game.players?.white?.rating ? { WhiteElo: String(game.players.white.rating) } : {}),

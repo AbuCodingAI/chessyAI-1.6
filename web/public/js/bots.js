@@ -10,6 +10,8 @@ export const BOTS = [
     casual: { depth: 4, spread: 40, worst: 150, book: true } },
   { id: 'medium', name: 'Medium', icon: '⚔️', rating: 1650, blurb: 'Punishes loose pieces.',
     search: { depth: 4 } },
+  { id: 'adaptive', name: 'Your level', icon: '🎚️', blurb: 'Plays near your rating, and moves up or down 50 points after each win or loss.',
+    get rating() { return adaptiveRating(); }, casual: {} },
   { id: 'hard', name: 'Hard', icon: '🏆', blurb: 'Calculates much further. A serious test.',
     search: { nodes: 50000 } },
   { id: 'max', name: 'Chessy 1.6', icon: '👑', blurb: 'Full strength. Good luck.',
@@ -30,6 +32,34 @@ export const BOTS = [
   { id: 'v-hard', name: 'Hard', icon: '🏆', variant: true, blurb: 'Thinks for two seconds.',
     level: { milliseconds: 2000 } },
 ];
+
+// "Your level": a bot whose strength follows you. It starts near your rating and moves 50 points
+// after each win or loss, between 700 and 1650 (the band that was measured, see the bots above).
+const ANCHORS = [[700, { depth: 1, spread: 300, worst: 900 }], [1050, { depth: 3, spread: 120, worst: 300, book: true }],
+  [1350, { depth: 4, spread: 40, worst: 150, book: true }], [1650, { depth: 4, spread: 10, worst: 40, book: true }]];
+export function levelFor(rating) {
+  const r = Math.max(700, Math.min(1650, rating));
+  for (let i = 1; i < ANCHORS.length; i++) {
+    const [r1, a] = ANCHORS[i - 1], [r2, b] = ANCHORS[i];
+    if (r <= r2) {
+      const t = (r - r1) / (r2 - r1), mix = k => Math.round(a[k] + (b[k] - a[k]) * t);
+      return { depth: mix('depth'), spread: mix('spread'), worst: mix('worst'), book: r >= 900 };
+    }
+  }
+  return ANCHORS.at(-1)[1];
+}
+export function adaptiveRating() {
+  try {
+    const saved = Number(localStorage.getItem('chessAdaptive'));
+    if (saved) return saved;
+    return Math.max(800, Math.min(1650, JSON.parse(localStorage.getItem('chessProfile') || '{}').rapidRating ?? 1000));
+  } catch { return 1000; }
+}
+export function adapt(score) {
+  const next = Math.max(700, Math.min(1650, adaptiveRating() + (score === 1 ? 50 : score === 0 ? -50 : 0)));
+  try { localStorage.setItem('chessAdaptive', String(next)); } catch { /* not kept */ }
+  return next;
+}
 
 export const botById = id => BOTS.find(bot => bot.id === id);
 

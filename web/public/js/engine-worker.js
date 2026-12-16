@@ -1,6 +1,6 @@
 // Runs Chessy (WebAssembly) away from the page, so thinking never freezes it.
 import { Chess } from '/vendor/chess.js';
-import { botById, OPENINGS } from './bots.js';
+import { botById, levelFor, OPENINGS } from './bots.js';
 import { chooseChockerMove } from './chocker.js';
 import { isQuiet } from './tactics.js';
 import { VariantGame } from './variants/rules.js';
@@ -97,7 +97,7 @@ function casualMove(game, moves, { depth, spread, worst, book }, fen) {
   return (choices.find((_, i) => (roll -= weights[i]) <= 0) || choices[0]).move;
 }
 
-function chooseMove(botId, moves, timeLeft, fen) {
+function chooseMove(botId, moves, timeLeft, fen, rating) {
   const game = fen ? new Chess(fen) : new Chess();
   for (const m of moves) game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] });
   const bot = botById(botId);
@@ -114,6 +114,9 @@ function chooseMove(botId, moves, timeLeft, fen) {
     const best = Math.max(...scored.map(s => s.score));
     const bad = scored.filter(s => best - s.score >= 150);
     return { move: pick(bad.length ? bad : scored).move };
+  }
+  if (bot.id === 'adaptive') {
+    return { move: (rating ?? 1000) >= 1650 ? search(moves, { depth: 4 }, fen || 'startpos').move : casualMove(game, moves, levelFor(rating ?? 1000), fen) };
   }
   if (bot.casual) return { move: casualMove(game, moves, bot.casual, fen) };
 
@@ -231,7 +234,7 @@ onmessage = async ({ data }) => {
     }
     await ready;
     if (data.newGame) wasm.new_game();
-    postMessage({ id: data.id, ...chooseMove(data.bot, data.moves, data.timeLeft, data.fen) });
+    postMessage({ id: data.id, ...chooseMove(data.bot, data.moves, data.timeLeft, data.fen, data.rating) });
   } catch (error) {
     postMessage({ id: data.id, error: error.message });
   }

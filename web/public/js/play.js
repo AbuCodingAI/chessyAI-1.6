@@ -2,7 +2,7 @@
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { fillPocket } from './pockets.js';
-import { BOTS, botById } from './bots.js';
+import { BOTS, botById, adapt } from './bots.js';
 import * as engine from './engine.js';
 import { VariantGame, VARIANTS } from './variants/rules.js';
 import { enraged, taunt } from './chocker.js';
@@ -113,6 +113,8 @@ function showChoice() {
   $('variant-rules').textContent = standard ? '' : VARIANTS[choice.variant];
   $('variant-rules').hidden = standard;
   $('time').value = choice.time;
+  const adaptive = document.querySelector('[data-bot="adaptive"] small');
+  if (adaptive) adaptive.textContent = `≈${botById('adaptive').rating}`;
   const bot = botById(choice.opponent);
   $('bot-blurb').textContent = bot ? bot.blurb + (bot.rating ? ' Rated games.' : '') : 'Pass the device between moves.';
   $('color-field').hidden = !bot;
@@ -272,7 +274,7 @@ async function botTurn() {
   let reply;
   try {
     reply = await engine.botMove({
-      bot: current.plays, moves, newGame: current.fresh,
+      bot: current.plays, moves, newGame: current.fresh, rating: botById(current.plays)?.rating,
       variant: current.variant === 'standard' ? null : current.variant,
       timeLeft: current.clocks?.[current.game.turn()],
     });
@@ -418,6 +420,7 @@ function finish(winner, reason) {
         profile[match.category] = Math.max(100, profile[match.category] + change);
         detail += ` · rating ${profile[match.category]} (${change >= 0 ? '+' : ''}${change})`;
         shownChange = change;
+        if (bot.id === 'adaptive') adapt(score);
         shownRating = profile[match.category];
       }
       save();

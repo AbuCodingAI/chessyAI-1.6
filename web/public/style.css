@@ -497,3 +497,9 @@ body.glossy .ctxmenu button { background: none; box-shadow: none; border: 0; bac
 .rb-change { font-size: 1.3rem; font-weight: 700; margin: .4rem 0 0; }
 .rb-change.gain { color: var(--accent); } .rb-change.loss { color: var(--danger); } .rb-change.none { font-size: .95rem; font-weight: 400; color: var(--muted); }
 .result-box .buttons { margin-top: .8rem; }
+
+/* goals, time report */
+.goals { list-style: none; padding: 0; margin: .25rem 0 0; }
+.goals li.done { opacity: .7; }
+.timebox { margin: .6rem 0; font-size: .9rem; }
+.timebox p { margin: .15rem 0; }

@@ -252,7 +252,10 @@ console.log('grading ok');
   const items = Array.from({ length: 5 }, () => ({ score: 30 }));
   const record = compactReview({ game: played, headers: { White: 'A', Black: 'B' }, result: '1-0', notes, items });
   assert.equal(record.moves.length, 4);
-  assert.deepEqual(record.moves[0], [0, 'best', 0, 100, 0, 'o', -3]);
+  assert.deepEqual(record.moves[0], [0, 'best', 0, 100, 0, 'o', -3, '', '', null]);
+  // with extras: the piece, what was missed and the clock
+  const withExtras = compactReview({ game: played, headers: { White: 'A', Black: 'B' }, result: '1-0', notes, items, extras: [{ piece: 'n', theme: 'mate', left: 41.5 }] });
+  assert.deepEqual(withExtras.moves[0].slice(7), ['n', 'mate', 41.5]);
   assert.deepEqual(record.mistakes.map(x => [x.ply, x.best, x.side]), [[3, 'f1c4', 1]]);
   console.log('insights ok');
 }
@@ -295,8 +298,10 @@ console.log('move facts ok');
 
 // Opening theory
 {
-  const { makeBook, theory, positionKey } = await loadSite('openings.js');
+  const { makeBook, theory, positionKey, bookMoves } = await loadSite('openings.js');
   const book = makeBook(JSON.parse(read('public/data/openings.json')));
+  const afterE4 = bookMoves('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', book).map(m => m.san);
+  assert.ok(afterE4.slice(0, 4).includes('e5') && afterE4.slice(0, 4).includes('c5'), `book replies to 1.e4: ${afterE4}`);
   const { replay: play } = await loadSite('pgn.js');
   const of = text => { const r = play({ sans: text.split(' ') }); return theory(r.fens, book); };
   const ruy = of('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O');
@@ -459,3 +464,37 @@ console.log('trainers ok');
   for (const [, minutes, increment] of controls) assert.ok(minutes * 60 + 40 * increment >= 480, `${minutes}+${increment}`);
 }
 console.log('seek times ok');
+
+// Explaining the better move
+{
+  const { explainMove } = await loadSite('tactics.js');
+  // White to play: Qxf7# is mate in one; Nc3 is not
+  const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+  assert.match(explainMove(fen, 'b1c3', 'h5f7', 31999), /checkmate in one/);
+  // a free knight on d5: taking it wins material that a quiet move does not
+  const free = 'rnbqkb1r/pppppppp/8/3n4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3';
+  assert.match(explainMove(free, 'a2a3', 'e4d5', 250), /wins a knight or bishop/);
+  assert.equal(explainMove(free, 'e4d5', 'e4d5', 250), '');
+}
+
+// Insights extras: pieces, themes, time trouble, mistake types, the plan
+{
+  const { metrics, mistakeTypes, trainingPlan, takeaways } = await loadSite('insights-data.js');
+  const { typicalAccuracy } = await loadSite('analysis.js');
+  assert.ok(typicalAccuracy(1300) > 79 && typicalAccuracy(1300) < 81);
+  const move = (kind, piece, left, theme = '') => [0, kind, kind === 'blunder' ? 25 : 0, kind === 'blunder' ? 20 : 95, 0, 'm', 0, piece, theme, left];
+  const moves = [...Array.from({ length: 12 }, () => move('good', 'n', 100)), ...Array.from({ length: 10 }, () => move('good', 'q', 20)),
+    move('blunder', 'q', 15, 'mate'), move('blunder', 'q', 12, 'material'), move('blunder', 'q', 10, 'mate'), move('blunder', 'n', 90)];
+  const record = { key: 'k', at: 100, white: 'Me', black: 'R', date: '', result: '0-1', opening: '', moves, mistakes: [] };
+  const m = metrics([record, { ...record, key: 'k2', at: 200 }], 'Me');
+  assert.equal(m.pieces.find(p => p.type === 'q').bad, 6);
+  assert.deepEqual([m.themes.mate, m.themes.material], [4, 2]);
+  assert.ok(m.time.troubleRate > m.time.calmRate);
+  assert.ok(takeaways(m).some(line => /queen/.test(line)));
+  const types = mistakeTypes([record, { ...record, key: 'k2', at: 200 }], 'Me', {});
+  assert.equal(types[0].id, 'q-m');
+  assert.equal(types[0].count, 6);
+  assert.equal(mistakeTypes([record], 'Me', { 'q-m': 150 }).find(t => t.id === 'q-m').since, 0); // fixed after that game: none since
+  assert.equal(mistakeTypes([record, { ...record, key: 'k2', at: 200 }], 'Me', { 'q-m': 150 }).find(t => t.id === 'q-m').since, 3); // and it came back
+  assert.ok(trainingPlan(m, types).some(item => item.drill === 'mates'));
+}

@@ -4,7 +4,7 @@ import * as engine from './engine.js';
 import * as lichess from './lichess.js';
 import { replay } from './pgn.js';
 import { annotate, winPercent } from './analysis.js';
-import { moveFacts } from './tactics.js';
+import { moveFacts, moveExtras } from './tactics.js';
 import { loadOpenings, theory } from './openings.js';
 import { reviews, saveReviews } from './store.js';
 import { compactReview } from './insights-data.js';
@@ -46,7 +46,8 @@ async function gradeOne(record) {
     return { ...known, forced: known.legalCount === 1, book: !!book?.flags[i], ...sacrifices };
   };
   const notes = annotate(items, game.moves, game.moves.map((_, i) => factsFor(i)));
-  return compactReview({ game, headers: record.headers, result: record.result, notes, items, opening: book?.opening?.name });
+  const extras = moveExtras(game, items, notes, record.clocks);
+  return compactReview({ game, headers: record.headers, result: record.result, notes, items, opening: book?.opening?.name, extras });
 }
 
 // Returns how many new games were added. onProgress(text) is optional.

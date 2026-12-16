@@ -65,3 +65,42 @@ export function moveFacts(fens, moves) {
     };
   });
 }
+
+const POINTS = { 1: 'a pawn', 2: 'two pawns', 3: 'a knight or bishop', 4: 'a piece and a pawn', 5: 'a rook', 9: 'a queen' };
+
+// In words, what the engine's move did that the played move did not: "mates in 3", "wins a rook",
+// or why the played move cost material. '' when nothing simple can be said.
+// fen: the position before the move. bestScore: the engine's score for the side to move.
+export function explainMove(fen, playedUci, bestUci, bestScore) {
+  try {
+    if (!bestUci || bestUci === 'none' || bestUci === playedUci) return '';
+    const color = new Chess(fen).turn();
+    const settledAfter = uci => {
+      const game = new Chess(fen);
+      game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+      return game.isGameOver() ? balance(game, color) : -settle(game, -99, 99, 8);
+    };
+    if (bestScore >= 31700) {
+      const n = Math.ceil((32000 - bestScore) / 2);
+      return n <= 1 ? 'It is checkmate in one' : `It forces checkmate in ${n}`;
+    }
+    const gain = settledAfter(bestUci) - settledAfter(playedUci);
+    if (gain >= 1) return `It wins ${POINTS[gain] ?? `${gain} points of material`} more than the move played`;
+    return '';
+  } catch { return ''; }
+}
+
+// Per move, for Insights: the piece that moved, what the engine's move would have done ('mate', 'material' or ''),
+// and the mover's clock after the move in seconds (null without clock data).
+// clocks: Lichess's clock after each ply, in centiseconds.
+export function moveExtras(game, items, notes, clocks) {
+  return notes.map((note, i) => {
+    let piece = '', theme = '';
+    try { piece = new Chess(game.fens[i]).get(game.moves[i].from)?.type ?? ''; } catch { /* unknown */ }
+    if (['inaccuracy', 'mistake', 'blunder', 'missed'].includes(note.kind)) {
+      const why = explainMove(game.fens[i], game.moves[i].uci, items[i]?.best, note.bestScore);
+      theme = /checkmate/.test(why) ? 'mate' : /wins/.test(why) ? 'material' : '';
+    }
+    return { piece, theme, left: clocks?.[i] != null ? Math.round(clocks[i] / 10) / 10 : null };
+  });
+}

@@ -141,7 +141,7 @@ function solved() {
   if (current.failed) feedback('Solved, after a miss.', 'good');
   else {
     puzzleStats.solved++;
-    markActive();
+    markActive('puzzle');
     puzzleStats.streak++;
     const change = rate(true);
     feedback(`Solved! +${change} rating`, 'good');

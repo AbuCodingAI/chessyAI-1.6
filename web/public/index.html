@@ -328,6 +328,8 @@
             </table>
             <p class="muted" id="report-jump" aria-live="polite">Click a number to jump to those moves.</p>
             <div class="moments" id="report-moments"></div>
+            <div id="review-time" class="timebox" hidden></div>
+            <button id="review-share" disabled>Save report image</button>
             <details class="legend">
               <summary>How moves are graded</summary>
               <p><span class="badge kind-brilliant">!!</span> <b>Brilliant</b>: a sacrifice or underpromotion that is the top engine move (or within 0.2 of it) and keeps your advantage.<br>
@@ -344,6 +346,7 @@
             </details>
           </div>
           <svg id="eval-graph" viewBox="0 0 400 100" preserveAspectRatio="none" role="img" aria-label="Evaluation graph. Click to jump to a move."></svg>
+          <p class="feedback" id="review-quiz-result" aria-live="polite"></p>
           <div class="moves review-moves" id="review-moves"></div>
           <div class="nav-buttons">
             <button id="review-first" aria-label="First position">⏮</button>
@@ -356,6 +359,7 @@
             <button id="review-copy">Copy PGN</button>
             <button id="review-copy-annotated" disabled>Copy annotated PGN</button>
             <button id="review-play-here" disabled>Play from here</button>
+            <button id="review-quiz" disabled>Quiz me on my worst move</button>
           </div>
           <label class="field">Analysis speed
             <select id="review-speed">
@@ -435,12 +439,16 @@
         <div id="ins-main">
           <label class="field">Player <select id="ins-player"></select></label>
           <div class="stats six" id="ins-stats"></div>
-          <div class="card"><h2>This week</h2><p><strong id="ins-streak"></strong></p><p id="ins-week"></p><p class="muted">To work on:</p><ul id="ins-todo"></ul></div>
+          <div class="card"><h2>This week</h2><p><strong id="ins-streak"></strong></p><p id="ins-week"></p><p class="muted">To work on:</p><ul id="ins-todo"></ul><p class="muted">Today:</p><ul class="goals" id="ins-goals"></ul></div>
+          <div class="card"><h2>Compared with your rating</h2><p id="ins-compare"></p></div>
+          <div class="card"><h2>Training plan</h2><ul id="ins-plan"></ul></div>
           <div class="card"><h2>What the games say</h2><ul id="ins-notes"></ul></div>
           <div class="card"><h2>Accuracy over time</h2><svg id="ins-graph" viewBox="0 0 320 90" role="img" aria-label="Accuracy of each reviewed game"></svg></div>
           <div class="card"><h2>Your profile</h2><svg id="ins-radar" viewBox="-150 -115 300 230" role="img" aria-label="Spider chart of your skills"></svg></div>
           <div class="card"><h2>By phase</h2><table id="ins-phase"></table></div>
           <div class="card"><h2>Openings</h2><table id="ins-openings"></table></div>
+          <div class="card"><h2>Pieces and tactics</h2><table id="ins-pieces"></table><p class="muted" id="ins-tactics"></p></div>
+          <div class="card"><h2>Mistakes you keep making</h2><p class="muted">Mark one as fixed when you stop making it. If it comes back, it shows again.</p><table id="ins-types"></table></div>
           <div class="card">
             <h2>Learn from your mistakes</h2>
             <p id="ins-practice-note"></p>

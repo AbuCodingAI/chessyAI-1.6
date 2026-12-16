@@ -154,6 +154,16 @@ export function performanceRating(notes, prior = null) {
   return Math.round(rating / 50) * 50;
 }
 
+// The accuracy typical for a rating: the performance curve read backwards
+export function typicalAccuracy(rating) {
+  if (rating <= RATING_CURVE[0][1]) return RATING_CURVE[0][0];
+  for (let i = 1; i < RATING_CURVE.length; i++) {
+    const [a1, r1] = RATING_CURVE[i - 1], [a2, r2] = RATING_CURVE[i];
+    if (rating <= r2) return a1 + (rating - r1) / (r2 - r1) * (a2 - a1);
+  }
+  return 100;
+}
+
 // Per colour: average accuracy and the number of moves of each kind
 export function summarize(notes, moves, ratings = {}) {
   const result = {};

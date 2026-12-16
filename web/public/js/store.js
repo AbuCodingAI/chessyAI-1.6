@@ -38,8 +38,17 @@ export const history = read('chessHistory', []); // finished games, newest first
 // The days something was played, reviewed or solved (YYYY-MM-DD, local time), for the streak
 export const activity = read('chessActivity', []);
 export const dayKey = (time = Date.now()) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export function markActive() {
+export const daily = read('chessDaily', { date: '', game: 0, puzzle: 0, review: 0 });
+export const fixed = read('chessFixed', {}); // mistake types marked as fixed: { id: time }
+export const saveFixed = () => localStorage.setItem('chessFixed', JSON.stringify(fixed));
+export const GOALS = [['game', 'Play a game', 1], ['puzzle', 'Solve 3 puzzles', 3], ['review', 'Review a game', 1]];
+export function markActive(kind) {
   const today = dayKey();
+  if (kind) {
+    if (daily.date !== today) Object.assign(daily, { date: today, game: 0, puzzle: 0, review: 0 });
+    daily[kind]++;
+    try { localStorage.setItem('chessDaily', JSON.stringify(daily)); } catch { /* not kept */ }
+  }
   if (activity.at(-1) === today) return;
   activity.push(today);
   activity.splice(0, Math.max(0, activity.length - 400));
@@ -47,7 +56,7 @@ export function markActive() {
 }
 
 export function addHistory(game) {
-  markActive();
+  markActive('game');
   history.unshift(game);
   history.length = Math.min(history.length, 40);
   localStorage.setItem('chessHistory', JSON.stringify(history));
@@ -61,7 +70,7 @@ export function saveReviews() {
   reviews.length = Math.min(reviews.length, 120);
   try { localStorage.setItem('chessReviews', JSON.stringify(reviews)); localStorage.setItem('chessMistakeBox', JSON.stringify(mistakeBox)); } catch { /* storage full: the reviews are simply not kept */ }
 }
-export const pending = { review: null, position: null };
+export const pending = { review: null, position: null, drill: null };
 
 // The game in progress, so closing the tab does not lose it
 export const resume = {

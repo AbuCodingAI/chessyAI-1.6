@@ -7,6 +7,8 @@ export function fnv1a(text) {
   return value;
 }
 
+import { Chess } from '/vendor/chess.js';
+
 // A position is its pieces, the side to move and the castling rights
 export const positionKey = fen => fnv1a(fen.split(' ').slice(0, 3).join(' '));
 
@@ -23,6 +25,19 @@ export function loadOpenings() {
     return response.json();
   }).then(makeBook);
   return loaded;
+}
+
+// The moves in a position that stay in theory, as SAN: [{ san, name }], the best-travelled first
+// (a line with many book continuations is a main line; the rest are rare)
+export function bookMoves(fen, { book, named }) {
+  const inBook = position => new Chess(position).moves({ verbose: true }).filter(m => book.has(positionKey(m.after)));
+  const found = [];
+  for (const move of inBook(fen)) {
+    const depth = inBook(move.after);
+    const weight = depth.length + depth.reduce((sum, m) => sum + inBook(m.after).length, 0);
+    found.push({ san: move.san, name: named[positionKey(move.after).toString(16)]?.[1] ?? null, weight });
+  }
+  return found.sort((a, b) => b.weight - a.weight).map(({ san, name }) => ({ san, name }));
 }
 
 // fens: the position before the first move and after each move. Returns

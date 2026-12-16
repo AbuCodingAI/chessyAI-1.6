@@ -45,6 +45,11 @@ function card(drill) {
   return element;
 }
 
+export function openDrillById(id) {
+  const drill = DRILLS.find(d => d.id === id);
+  if (drill) open(drill);
+}
+
 // Plays on from any position (such as one in a review) against Chessy: { fen, title, note }
 export function playPosition({ fen, title, note }) {
   open({
@@ -150,6 +155,8 @@ function makeUi(run) {
       return false;
     },
     best: key => drillStats[key] ?? 0,
+    // the last few results of a run, newest first
+    log(key, value) { const list = [value, ...(drillStats[key] ?? [])].slice(0, 10); drillStats[key] = list; save(); return list; },
   };
   $('drill-controls').replaceChildren();
   $('drill-buttons').replaceChildren();

@@ -1,8 +1,9 @@
 // The Insights tab: what your reviewed games say about you, and your own mistakes as puzzles.
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
-import { reviews, mistakeBox, saveReviews, sound, profile, activity } from './store.js';
-import { metrics, takeaways, playerNames, nextBox, dueIn, PHASES, streak, weeklySummary } from './insights-data.js';
+import { reviews, mistakeBox, saveReviews, sound, profile, activity, daily, dayKey, GOALS, fixed, saveFixed, pending } from './store.js';
+import { typicalAccuracy } from './analysis.js';
+import { metrics, takeaways, playerNames, nextBox, dueIn, PHASES, streak, weeklySummary, PIECE_NAMES, mistakeTypes, trainingPlan } from './insights-data.js';
 
 const $ = id => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -63,6 +64,27 @@ function render() {
   $('ins-streak').textContent = days ? `🔥 ${days} day${days > 1 ? 's' : ''} in a row` : 'No streak yet: play, review or solve a puzzle today.';
   $('ins-week').textContent = week.text;
   $('ins-todo').replaceChildren(...week.todo.map(text => el('li', { textContent: text })));
+  const today = daily.date === dayKey() ? daily : { game: 0, puzzle: 0, review: 0 };
+  $('ins-goals').replaceChildren(...GOALS.map(([key, label, need]) => el('li', { className: today[key] >= need ? 'done' : '', textContent: `${today[key] >= need ? '✅' : '⬜'} ${label}${need > 1 ? ` (${Math.min(today[key], need)}/${need})` : ''}` })));
+  // Compared with what is typical at your rating (the accuracy curve behind performance ratings, read backwards)
+  const rating = profile.lichess?.ratings?.rapid?.rating ?? profile.lichess?.ratings?.blitz?.rating ?? profile.rapidRating;
+  $('ins-compare').textContent = m.accuracy === null || !rating ? 'Needs a few reviewed games.' :
+    `At ${rating}, a typical accuracy is about ${Math.round(typicalAccuracy(rating))}%. Yours is ${Math.round(m.accuracy)}%, ${Math.abs(m.accuracy - typicalAccuracy(rating)) < 1.5 ? 'right about typical' : m.accuracy > typicalAccuracy(rating) ? `${Math.round(m.accuracy - typicalAccuracy(rating))} points above, so you play better than your rating` : `${Math.round(typicalAccuracy(rating) - m.accuracy)} points below, so your rating may be flattering`}. (An estimate, not a ranking against other players.)`;
+  const types = mistakeTypes(reviews, player, fixed);
+  const plan = trainingPlan(m, types);
+  $('ins-plan').replaceChildren(...(plan.length ? plan : [{ text: 'Review a few more games and a plan will appear.' }]).map(item => el('li', {},
+    item.text, ...(item.drill ? [' ', el('button', { className: 'link', textContent: 'Open', onclick: () => { pending.drill = item.drill; location.hash = '#learn'; } })] : []))));
+  $('ins-pieces').replaceChildren(el('tr', {}, ...['Piece', 'Moves', 'Mistakes', 'Per 100'].map(t => el('th', { textContent: t }))),
+    ...(m.pieces.length ? m.pieces : []).map(p => el('tr', {}, el('td', { textContent: PIECE_NAMES[p.type][0].toUpperCase() + PIECE_NAMES[p.type].slice(1) }), el('td', { textContent: p.moves }), el('td', { textContent: p.bad }), el('td', { textContent: (100 * p.bad / p.moves).toFixed(1) }))));
+  $('ins-tactics').textContent = [
+    m.pieces.length ? '' : 'Piece statistics come from games reviewed after this update.',
+    m.themes.bad ? `Of ${m.themes.bad} mistakes: ${m.themes.mate} missed a mate, ${m.themes.material} missed winning material.` : '',
+    m.time.known ? `Clock data in ${m.time.known} moves; ${m.time.trouble} played under 30 seconds.` : 'Clock times come with Lichess games.',
+  ].filter(Boolean).join(' ');
+  $('ins-types').replaceChildren(el('tr', {}, ...['Mistake', 'Total', 'Since fixed', ''].map(t => el('th', { textContent: t }))),
+    ...types.slice(0, 6).map(t => el('tr', {}, el('td', { textContent: t.label }), el('td', { textContent: t.count }),
+      el('td', { textContent: t.fixedAt ? (t.since ? `${t.since} again` : 'none: fixed ✓') : t.since }),
+      el('td', {}, el('button', { className: 'link', textContent: t.fixedAt && !t.since ? 'Undo' : 'Mark fixed', onclick: () => { if (t.fixedAt && !t.since) delete fixed[t.id]; else fixed[t.id] = Date.now(); saveFixed(); render(); } })))));
   const lines = takeaways(m);
   $('ins-notes').replaceChildren(...(lines.length ? lines : ['Review a few more games and this will fill in.']).map(text => el('li', { textContent: text })));
   graph(m.series);

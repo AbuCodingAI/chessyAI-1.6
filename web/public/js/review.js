@@ -6,9 +6,9 @@ import * as engine from './engine.js';
 import * as lichess from './lichess.js';
 import { parsePgn, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
 import { annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
-import { moveFacts } from './tactics.js';
-import { loadOpenings, theory } from './openings.js';
-import { history as savedGames, pending, reviews, saveReviews, markActive } from './store.js';
+import { moveFacts, explainMove, moveExtras } from './tactics.js';
+import { loadOpenings, theory, bookMoves } from './openings.js';
+import { history as savedGames, pending, reviews, saveReviews, markActive, sound } from './store.js';
 import { compactReview } from './insights-data.js';
 import { copyText } from './modes.js';
 
@@ -51,6 +51,8 @@ export function initReview() {
     $('review-copy-annotated').textContent = (await copyText(text)) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('review-copy-annotated').textContent = 'Copy annotated PGN'; }, 1500);
   };
+  $('review-quiz').onclick = startQuiz;
+  $('review-share').onclick = saveReportImage;
   $('review-play-here').onclick = () => {
     const fen = review.game.fens?.[review.ply];
     if (!fen) return;
@@ -169,6 +171,7 @@ function loadFromPgn() {
 // record: { variant, startFen?, sans | ucis, headers, result }
 function open(record, address) {
   stopAnalysis();
+  $('review-quiz-result').textContent = '';
   let game;
   try {
     game = replay({ variant: record.variant, startFen: record.startFen, sans: record.sans, ucis: record.ucis });
@@ -184,6 +187,7 @@ function open(record, address) {
     orientation: 'w', items: [], progress: 0,
     branches: [], branch: null, evals: new Map(),
     startTurn: record.startFen ? record.startFen.split(' ')[1] : 'w',
+    clocks: record.clocks ?? null, increment: record.increment ?? 0,
   };
   show();
   location.hash.startsWith('#review') || (location.hash = '#review');
@@ -211,6 +215,7 @@ function prepare(current) {
   loadOpenings().then(book => {
     if (review !== current) return;
     current.theory = theory(current.game.fens, book);
+    if (current.theory.leftAt !== null) current.theory.alternatives = bookMoves(current.game.fens[current.theory.leftAt], book);
     render();
   }).catch(() => { current.theory = { flags: [], names: [], opening: null, leftAt: null, missing: true }; });
 }
@@ -282,12 +287,12 @@ function keepForInsights(current) {
     const graded = notes();
     if (current.game.variant !== 'standard' || graded.length < 10 || graded.length !== current.game.moves.length) return;
     const record = compactReview({ game: current.game, headers: current.headers, result: current.result, notes: graded, items: current.items,
-      opening: current.theory?.opening?.name });
+      opening: current.theory?.opening?.name, extras: moveExtras(current.game, current.items, graded, current.clocks) });
     const at = reviews.findIndex(r => r.key === record.key);
     if (at >= 0) reviews.splice(at, 1); // analysed again: the new grading replaces the old
     reviews.push(record);
     saveReviews();
-    markActive();
+    markActive('review');
   } catch (error) { console.error('insights:', error); /* a bonus: never let it break a review */ }
 }
 
@@ -342,9 +347,71 @@ const boardAt = (branch, count) => {
 
 // A move made on the review board: follow the game or the branch if it is the
 // next move there, otherwise start a branch (keeping the one left behind)
+// The report as a picture to share: names, accuracy, performance, the counts of each kind of move, and the evaluation graph
+function saveReportImage() {
+  const graded = notes();
+  const moves = review.game.moves;
+  const summary = summarize(graded, moves, {});
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 630 });
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#1f2a1b'; g.fillRect(0, 0, 1200, 630);
+  g.fillStyle = '#ffffff'; g.font = 'bold 44px sans-serif';
+  const name = c => review.headers[c === 'w' ? 'White' : 'Black'] ?? (c === 'w' ? 'White' : 'Black');
+  g.fillText(`${name('w')} vs ${name('b')}`, 50, 80);
+  g.font = '26px sans-serif'; g.fillStyle = '#c9d6bf';
+  g.fillText(`${review.result}  ·  ${$('report-opening').textContent.split('. ')[0].slice(0, 70)}`, 50, 122);
+  const col = (c, x) => {
+    g.fillStyle = '#ffffff'; g.font = 'bold 34px sans-serif'; g.fillText(name(c).slice(0, 18), x, 200);
+    g.font = 'bold 84px sans-serif'; g.fillStyle = '#9be36d';
+    g.fillText(summary[c].accuracy == null ? '–' : `${summary[c].accuracy.toFixed(0)}%`, x, 290);
+    g.font = '24px sans-serif'; g.fillStyle = '#c9d6bf';
+    g.fillText(`accuracy${summary[c].performance ? ` · performance ${summary[c].performance}` : ''}`, x, 326);
+    g.fillText(['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder'].map(k => `${summary[c].counts[k]} ${k}`).join('  ·  ').slice(0, 60), x, 364);
+  };
+  col('w', 50); col('b', 640);
+  // evaluation graph, from White's side
+  const scored = review.items.filter(Boolean);
+  const turns = scored.map((_, i) => turnAt(i));
+  const series = whiteScores(scored, turns).map(s => winPercent(s));
+  g.fillStyle = '#2d3b28'; g.fillRect(50, 400, 1100, 180);
+  g.beginPath(); g.moveTo(50, 580);
+  series.forEach((v, i) => g.lineTo(50 + 1100 * i / Math.max(1, series.length - 1), 580 - 1.8 * v));
+  g.lineTo(1150, 580); g.closePath(); g.fillStyle = '#e8eee2'; g.fill();
+  g.fillStyle = '#c9d6bf'; g.font = '20px sans-serif'; g.fillText('Chessy review', 50, 612);
+  canvas.toBlob(blob => {
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'chessy-review.png' });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  });
+}
+
+// The critical-moment quiz: the position before your worst move, with no hints; you answer, then it shows what the engine wanted
+function startQuiz() {
+  const graded = notes();
+  const side = review.orientation;
+  const worst = graded.map((note, i) => ({ note, i })).filter(({ note, i }) => review.game.moves[i].color === side && ['mistake', 'blunder', 'missed'].includes(note.kind) && review.items[i]?.best)
+    .sort((a, b) => b.note.loss - a.note.loss)[0];
+  if (!worst) return;
+  review.quiz = { ply: worst.i, done: false };
+  $('review-quiz-result').textContent = '';
+  $('review-quiz-result').className = 'feedback';
+  go(worst.i);
+}
+
+function answerQuiz(uci) {
+  const quiz = review.quiz, best = review.items[quiz.ply].best, played = review.game.moves[quiz.ply];
+  const san = sanAt(quiz.ply, best);
+  quiz.done = true;
+  const out = $('review-quiz-result');
+  if (uci === best) { out.textContent = `Yes! ${san} is the engine's top move. In the game you played ${played.san}.`; out.className = 'feedback'; sound('end'); }
+  else if (uci === played.uci) { out.textContent = `That is what you played in the game, and it lost ${Math.round(review.graded?.[quiz.ply]?.loss ?? 0)}% win chance. The engine wanted ${san}.`; out.className = 'feedback bad'; sound('wrong'); }
+  else { out.textContent = `Not the engine's choice: it wanted ${san}. (In the game you played ${played.san}.)`; out.className = 'feedback bad'; sound('wrong'); }
+}
+
 function branchMove({ from, to, promotion }) {
   if (!review || review.game.variant !== 'standard') return;
   const uci = from + to + (promotion || '');
+  if (review.quiz && !review.quiz.done && !review.branch && review.ply === review.quiz.ply) answerQuiz(uci);
   let branch = review.branch;
   if (!branch && review.game.moves[review.ply]?.uci === uci) return go(review.ply + 1);
   if (branch && branch.moves[branch.at]?.uci === uci) { branch.at++; return render(); }
@@ -520,11 +587,14 @@ function render() {
   const graded = notes();
   $('review-copy-annotated').disabled = !(game.variant === 'standard' && graded.length === moves.length && moves.length > 0 && !review.analysing);
   const here = moves[ply - 1];
+  $('review-share').disabled = game.variant !== 'standard' || graded.length < 2;
+  $('review-quiz').disabled = game.variant !== 'standard' || review.analysing || !graded.some((n, i) => moves[i].color === orientation && ['mistake', 'blunder', 'missed'].includes(n.kind));
   $('review-play-here').disabled = game.variant !== 'standard' || !!review.branch || !game.fens?.[ply] || new Chess(game.fens[ply]).isGameOver();
 
   const item = review.items[ply];
-  const arrow = item?.best && game.variant === 'standard' ? [{ from: item.best.slice(0, 2), to: item.best.slice(2, 4), color: ARROW }] : [];
-  const badge = here && graded[ply - 1] ? [{ square: here.to, kind: graded[ply - 1].kind, text: ICONS[graded[ply - 1].kind], title: LABELS[graded[ply - 1].kind] }] : [];
+  const quizzing = review.quiz && !review.quiz.done && !review.branch && ply === review.quiz.ply;
+  const arrow = item?.best && game.variant === 'standard' && !quizzing ? [{ from: item.best.slice(0, 2), to: item.best.slice(2, 4), color: ARROW }] : [];
+  const badge = here && graded[ply - 1] && !quizzing ? [{ square: here.to, kind: graded[ply - 1].kind, text: ICONS[graded[ply - 1].kind], title: LABELS[graded[ply - 1].kind] }] : [];
   review.graded = graded;
   if (!review.branch) board.show({
     game: positionAfter(game, ply), orientation, movable: game.variant === 'standard' ? 'both' : null,
@@ -554,10 +624,12 @@ function render() {
   let line = ply ? `${ply}. ${here.san}` : 'Start of the game';
   if (note) line = describe(ply, note);
   if (game.variant !== 'standard') line += ' (Engine grading is for standard chess.)';
+  if (quizzing) line = `What would you play here? Make your move on the board.`;
   $('review-note').className = `status ${note ? `kind-${note.kind}` : ''}`;
   fitNote($('review-note'), line);
 
   showReport(graded, name);
+  showTime(graded);
   drawGraph(graded, scores);
   const list = [];
   moves.forEach((move, i) => {
@@ -611,7 +683,9 @@ function describe(ply, note) {
   const best = bestSan(ply - 1);
   // The engine's evaluation of its own choice, for White
   const bestEval = showScore(move.color === 'w' ? note.bestScore : -note.bestScore);
-  const engine = best ? ` Top engine move: ${best} (${bestEval}).` : '';
+  const why = best && ['inaccuracy', 'mistake', 'blunder', 'missed'].includes(note.kind)
+    ? explainMove(review.game.fens[ply - 1], move.uci, review.items[ply - 1]?.best, note.bestScore) : '';
+  const engine = best ? ` Top engine move: ${best} (${bestEval}).${why ? ` ${why}.` : ''}` : '';
   // How the next best move compares, for the must-play moves
   const alternative = () => {
     const san = sanAt(ply - 1, note.second?.move);
@@ -639,6 +713,33 @@ function describe(ply, note) {
 }
 
 
+// Clock times (Lichess games): when each side ran short, and moves played too fast or too slowly
+function spentOn(i) { // seconds spent on move i (null for the first move of each side: the starting time is not known)
+  const clocks = review.clocks;
+  if (!clocks || clocks[i] == null || clocks[i - 2] == null) return null;
+  return Math.max(0, (clocks[i - 2] - clocks[i]) / 100 + (review.increment ?? 0));
+}
+function showTime(graded) {
+  const box = $('review-time');
+  box.hidden = !review.clocks;
+  if (!review.clocks) return;
+  const moves = review.game.moves, lines = [];
+  const label = i => `${Math.floor(i / 2) + 1}${moves[i].color === 'w' ? '.' : '…'} ${moves[i].san}`;
+  const fmt = s => s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${s.toFixed(0)} s`;
+  for (const color of ['w', 'b']) {
+    const who = review.headers[color === 'w' ? 'White' : 'Black'] ?? (color === 'w' ? 'White' : 'Black');
+    const mine = moves.map((m, i) => i).filter(i => moves[i].color === color && review.clocks[i] != null);
+    const low = mine.find(i => review.clocks[i] < 3000);
+    if (low !== undefined) lines.push(`${who} was under 30 s from move ${Math.floor(low / 2) + 1}.`);
+    const slow = mine.map(i => ({ i, s: spentOn(i) })).filter(x => x.s !== null).sort((a, b) => b.s - a.s)[0];
+    if (slow && slow.s >= 20) lines.push(`${who}'s longest think: ${label(slow.i)} (${fmt(slow.s)}).`);
+    const rushed = mine.filter(i => graded[i] && ['mistake', 'blunder', 'missed'].includes(graded[i].kind) && (spentOn(i) ?? 99) <= 2);
+    if (rushed.length) lines.push(`${who} went wrong in a hurry (2 s or less): ${rushed.slice(0, 4).map(label).join(', ')}.`);
+  }
+  box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: 'Time' }),
+    ...(lines.length ? lines : ['Nothing stands out on the clock.']).map(t => Object.assign(document.createElement('p'), { textContent: t })));
+}
+
 // The report: opening, how each side's moves rate, and the moments to look at
 function showReport(graded, name) {
   const standard = review.game.variant === 'standard';
@@ -662,7 +763,8 @@ function showReport(graded, name) {
       if (better) {
         try { suggestion = ` The engine preferred ${better.move({ from: alternative.slice(0, 2), to: alternative.slice(2, 4), promotion: alternative[4] }).san}.`; } catch { /* ignore */ }
       }
-      opening += `. Theory ended with ${Math.floor(known.leftAt / 2) + 1}${moves[known.leftAt].color === 'w' ? '.' : '…'} ${move.san}.${suggestion}`;
+      const options = (known.alternatives ?? []).filter(a => a.san !== move.san).slice(0, 4);
+      opening += `. Theory ended with ${Math.floor(known.leftAt / 2) + 1}${moves[known.leftAt].color === 'w' ? '.' : '…'} ${move.san}.${suggestion}${options.length ? ` Book moves there: ${options.map(a => a.san + (a.name ? ` (${a.name})` : '')).join(', ')}.` : ''}`;
     } else opening += `. The whole game is theory.`;
   }
   $('report-opening').textContent = opening;

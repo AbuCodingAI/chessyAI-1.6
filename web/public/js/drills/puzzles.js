@@ -3,7 +3,7 @@
 import { Chess } from '/vendor/chess.js';
 import * as engine from '../engine.js';
 import { winPercent } from '../analysis.js';
-import { sound } from '../store.js';
+import { sound, markActive } from '../store.js';
 import { playOut } from './play.js';
 
 const parts = uci => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -28,6 +28,7 @@ export function runPuzzle(ui, board, puzzle, onDone) {
     over = true;
     if (!solved) { arrows = [{ ...parts(puzzle.solution[step]), color: GREEN }]; sound('wrong'); }
     show();
+    if (solved) markActive('puzzle');
     onDone(solved);
   };
   board.onMove = ({ from, to, promotion }) => {
@@ -97,8 +98,9 @@ const rush = {
       run.over = true;
       run.puzzle?.stop();
       const record = ui.record(`rush-${run.limit}`, run.solved);
+      const runs = ui.log(`rush-runs-${run.limit}`, run.solved);
       ui.status('Run over');
-      ui.say(`${reason} You solved ${run.solved}.${record ? ' A new best! 🎉' : ''}`);
+      ui.say(`${reason} You solved ${run.solved}.${record ? ' A new best! 🎉' : ''} Your last runs: ${runs.join(', ')}.`);
       ui.buttons([{ label: 'Again', primary: true, onClick: begin }]);
       show();
     }

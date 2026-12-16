@@ -42,8 +42,8 @@ export function analyseGame({ fen = 'startpos', moves, nodes = 450000, onItem })
 }
 
 // fen: a position to play on from, instead of the usual start (standard chess only)
-export function botMove({ bot, variant, moves, timeLeft, newGame, fen }) {
-  return ask({ bot, variant, moves, timeLeft, newGame, fen });
+export function botMove({ bot, variant, moves, timeLeft, newGame, fen, rating }) {
+  return ask({ bot, variant, moves, timeLeft, newGame, fen, rating });
 }
 
 function ask(message) {

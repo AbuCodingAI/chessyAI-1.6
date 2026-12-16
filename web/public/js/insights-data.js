@@ -17,12 +17,13 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 // A reviewed game, small enough to keep many of them.
 // move: [side (0 white, 1 black), kind, win% lost, accuracy, hopeless (0/1), phase, white's eval in tens of centipawns]
-export function compactReview({ game, headers, result, notes, items, opening }) {
+export function compactReview({ game, headers, result, notes, items, opening, extras }) {
   const moves = notes.map((note, i) => [
     game.moves[i].color === 'w' ? 0 : 1, note.kind, Math.round(note.loss * 10) / 10, Math.round(note.accuracy), note.hopeless ? 1 : 0,
     phaseOf(game.fens[i], i),
     // items[i + 1] is scored for the side to move after the move
     Math.round(clamp(game.moves[i].color === 'w' ? -items[i + 1].score : items[i + 1].score, -1500, 1500) / 10),
+    extras?.[i]?.piece ?? '', extras?.[i]?.theme ?? '', extras?.[i]?.left ?? null,
   ]);
   const sans = game.moves.map(m => m.san);
   const mistakes = notes.map((note, i) => ({ note, i })).filter(({ note }) => ['mistake', 'blunder', 'missed'].includes(note.kind) && note.best)
@@ -89,11 +90,24 @@ export function metrics(records, player) {
   }
   const openings = [...byOpening.values()].sort((a, b) => b.games - a.games).map(o => ({ name: o.name, games: o.games, score: o.scored ? 100 * o.points / o.scored : null, accuracy: mean(o.accuracies) }));
 
+  // Which pieces the mistakes come from, and what the engine's move would have done: [piece, theme, clock] sit at the end of a move
+  const BAD = ['mistake', 'blunder', 'missed'];
+  const pieces = ['q', 'r', 'b', 'n', 'p', 'k'].map(type => {
+    const moves = ratedMoves.filter(m => m[7] === type);
+    return { type, moves: moves.length, bad: moves.filter(m => BAD.includes(m[1])).length };
+  }).filter(p => p.moves >= 5);
+  const themed = ratedMoves.filter(m => BAD.includes(m[1]));
+  const themes = { mate: themed.filter(m => m[8] === 'mate').length, material: themed.filter(m => m[8] === 'material').length, bad: themed.length };
+  const clocked = ratedMoves.filter(m => m[9] !== null && m[9] !== undefined);
+  const hurried = clocked.filter(m => m[9] < 30), calm = clocked.filter(m => m[9] >= 30);
+  const rate = list => list.length >= 8 ? 100 * list.filter(m => BAD.includes(m[1])).length / list.length : null;
+  const time = { known: clocked.length, trouble: hurried.length, troubleRate: rate(hurried), calmRate: rate(calm) };
+
   const blunderRate = per100(['blunder']), mistakeRate = per100(['mistake', 'blunder', 'missed']);
   return {
     games: games.length, accuracy: mean(games.map(g => g.accuracy).filter(a => a !== null)),
     series: games.filter(g => g.accuracy !== null).map(g => g.accuracy),
-    phases, conversion, resilience, openings, blunderRate, mistakeRate,
+    phases, conversion, resilience, openings, blunderRate, mistakeRate, pieces, themes, time,
     wonCount: won.length, lostCount: lost.length,
     safety: mistakeRate === null ? null : clamp(100 - 6 * mistakeRate, 0, 100),
   };
@@ -116,7 +130,54 @@ export function takeaways(m) {
     const half = Math.floor(m.series.length / 2), change = mean(m.series.slice(-half)) - mean(m.series.slice(0, half));
     if (Math.abs(change) >= 2) lines.push(`Your accuracy is ${change > 0 ? 'up' : 'down'} ${Math.abs(Math.round(change))} points between your earlier and your later games.`);
   }
+  const worstPiece = [...(m.pieces ?? [])].filter(p => p.bad >= 2).sort((a, b) => b.bad / b.moves - a.bad / a.moves)[0];
+  if (worstPiece) lines.push(`Most of your mistakes come with the ${PIECE_NAMES[worstPiece.type]}: ${worstPiece.bad} in ${worstPiece.moves} moves.`);
+  if (m.themes?.bad >= 4 && m.themes.mate + m.themes.material >= 2) {
+    lines.push(`In ${m.themes.mate + m.themes.material} of your ${m.themes.bad} mistakes the engine had a mate or a win of material to play.`);
+  }
+  if (m.time?.troubleRate !== null && m.time?.calmRate !== null && m.time.troubleRate > m.time.calmRate + 3) {
+    lines.push(`Short of time (under 30 s) you go wrong ${m.time.troubleRate.toFixed(0)}% of the time, against ${m.time.calmRate.toFixed(0)}% when you have it.`);
+  }
   return lines;
+}
+
+export const PIECE_NAMES = { p: 'pawns', n: 'knights', b: 'bishops', r: 'rooks', q: 'queen', k: 'king' };
+
+// The kinds of mistake you keep making: piece and phase together. fixed: { id: time you marked it fixed }.
+// Counts only mistakes since then, so a fixed one that comes back shows up again.
+export function mistakeTypes(records, player, fixed = {}) {
+  const BAD = ['mistake', 'blunder', 'missed'], types = new Map();
+  for (const record of records) {
+    const side = sideOf(record, player);
+    if (side < 0) continue;
+    for (const m of record.moves) {
+      if (m[0] !== side || !BAD.includes(m[1]) || !m[7] || m[4]) continue;
+      const id = `${m[7]}-${m[5]}`;
+      const entry = types.get(id) ?? { id, piece: m[7], phase: m[5], count: 0, since: 0 };
+      entry.count++;
+      if (record.at > (fixed[id] ?? 0)) entry.since++;
+      types.set(id, entry);
+    }
+  }
+  const phase = Object.fromEntries(PHASES);
+  return [...types.values()].map(t => ({ ...t, label: `${PIECE_NAMES[t.piece][0].toUpperCase()}${PIECE_NAMES[t.piece].slice(1)} in the ${phase[t.phase].toLowerCase()}`,
+    fixedAt: fixed[t.id] ?? null })).sort((a, b) => b.since - a.since || b.count - a.count);
+}
+
+// Where to practise next, from what the games show. Each item names a trainer (a drill id on the Learn page) or a page.
+export function trainingPlan(m, types = []) {
+  const plan = [];
+  const weakest = m.phases.filter(p => p.accuracy !== null).sort((a, b) => a.accuracy - b.accuracy)[0];
+  if (weakest?.id === 'e') plan.push({ text: 'Endgames: your weakest phase. Play out king-and-pawn and rook endings.', drill: 'endgame' });
+  if (weakest?.id === 'm') plan.push({ text: 'Middlegames: your weakest phase. Practise plans in typical positions.', drill: 'middlegame' });
+  if (weakest?.id === 'o') plan.push({ text: 'Openings: your weakest phase. Learn your lines with the opening trainer.', drill: 'openings' });
+  if (m.blunderRate !== null && m.blunderRate >= 1.5) plan.push({ text: 'Blunders: puzzles trained against the clock build the habit of checking first.', drill: 'time' });
+  if (m.themes?.mate >= 2) plan.push({ text: 'You missed mates: practise the checkmate patterns.', drill: 'mates' });
+  if (m.conversion !== null && m.conversion < 70) plan.push({ text: 'Winning won games: the conversion trainer plays them out against Chessy.', drill: 'conversion' });
+  if (m.resilience !== null && m.resilience < 30) plan.push({ text: 'Saving bad positions: the defending trainer.', drill: 'defence' });
+  const top = types.find(t => t.since >= 2);
+  if (top) plan.push({ text: `Your most frequent mistake: ${top.label.toLowerCase()} (${top.since}). Practise your own mistakes below.` });
+  return plan.slice(0, 4);
 }
 
 // Days in a row with some activity, counting back from today (or from yesterday, if today has none yet)
