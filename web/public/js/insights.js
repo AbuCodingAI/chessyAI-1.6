@@ -1,8 +1,8 @@
 // The Insights tab: what your reviewed games say about you, and your own mistakes as puzzles.
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
-import { reviews, mistakeBox, saveReviews, sound, profile } from './store.js';
-import { metrics, takeaways, playerNames, nextBox, dueIn, PHASES } from './insights-data.js';
+import { reviews, mistakeBox, saveReviews, sound, profile, activity } from './store.js';
+import { metrics, takeaways, playerNames, nextBox, dueIn, PHASES, streak, weeklySummary } from './insights-data.js';
 
 const $ = id => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -58,6 +58,11 @@ function render() {
     stat(m.games, 'Games reviewed'), stat(pct(m.accuracy), 'Average accuracy'),
     stat(m.blunderRate === null ? '–' : m.blunderRate.toFixed(1), 'Blunders per 100 moves'),
     stat(pct(m.conversion), 'Winning positions won'), stat(pct(m.resilience), 'Lost positions saved'));
+  const days = streak(activity);
+  const week = weeklySummary(reviews, player);
+  $('ins-streak').textContent = days ? `🔥 ${days} day${days > 1 ? 's' : ''} in a row` : 'No streak yet: play, review or solve a puzzle today.';
+  $('ins-week').textContent = week.text;
+  $('ins-todo').replaceChildren(...week.todo.map(text => el('li', { textContent: text })));
   const lines = takeaways(m);
   $('ins-notes').replaceChildren(...(lines.length ? lines : ['Review a few more games and this will fill in.']).map(text => el('li', { textContent: text })));
   graph(m.series);

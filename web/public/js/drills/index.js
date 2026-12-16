@@ -2,7 +2,7 @@
 // starts (timers, engine work) stops when the player leaves it.
 import { Board } from '../board.js';
 import { drillStats, save } from '../store.js';
-import { playDrills } from './play.js';
+import { playDrills, playOut } from './play.js';
 import { puzzleDrills } from './puzzles.js';
 import { boardDrills } from './board.js';
 
@@ -43,6 +43,23 @@ function card(drill) {
   best.textContent = drill.best?.(drillStats) ?? 'Practise';
   element.onclick = () => open(drill);
   return element;
+}
+
+// Plays on from any position (such as one in a review) against Chessy: { fen, title, note }
+export function playPosition({ fen, title, note }) {
+  open({
+    id: 'custom', title: title ?? 'Play from this position', summary: note ?? 'Play on from here. Chessy shows its best move after each of yours.',
+    start(ui) {
+      const board = ui.board();
+      let current = null;
+      const play = () => {
+        current?.stop();
+        ui.say('');
+        current = playOut(ui, board, { fen, goal: 'win' }, [{ label: 'Restart', onClick: play, primary: true }]);
+      };
+      play();
+    },
+  });
 }
 
 export function showDrill() {

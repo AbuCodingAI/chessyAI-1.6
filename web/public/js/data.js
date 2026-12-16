@@ -1,7 +1,7 @@
 // Your data as a file: everything the site keeps in this browser, to back up or move to another one.
 // The Lichess login and the background picture are left out (the first is a secret, the second is large).
 const KEYS = ['chessSettings', 'chessProfile', 'chessStats', 'chessPuzzles', 'lessonProgress', 'chessDrills', 'chessAchievements',
-  'chessHistory', 'chessReviews', 'chessMistakeBox', 'chessInsightsPlayer', 'chessResume', 'chessChoice'];
+  'chessHistory', 'chessActivity', 'chessReviews', 'chessMistakeBox', 'chessInsightsPlayer', 'chessResume', 'chessChoice'];
 export const FORMAT = 'chessy-data';
 
 export function buildExport(storage, now = new Date()) {

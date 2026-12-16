@@ -1,7 +1,7 @@
 // Tactics puzzles, chosen near the player's puzzle rating.
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
-import { puzzleStats, save, sound, checkAchievements } from './store.js';
+import { puzzleStats, save, sound, checkAchievements, markActive } from './store.js';
 
 const $ = id => document.getElementById(id);
 let board;
@@ -141,6 +141,7 @@ function solved() {
   if (current.failed) feedback('Solved, after a miss.', 'good');
   else {
     puzzleStats.solved++;
+    markActive();
     puzzleStats.streak++;
     const change = rate(true);
     feedback(`Solved! +${change} rating`, 'good');

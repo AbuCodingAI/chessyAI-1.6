@@ -119,6 +119,38 @@ export function takeaways(m) {
   return lines;
 }
 
+// Days in a row with some activity, counting back from today (or from yesterday, if today has none yet)
+export function streak(days, today = new Date()) {
+  const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const have = new Set(days);
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!have.has(key(day))) day.setDate(day.getDate() - 1);
+  let count = 0;
+  while (have.has(key(day))) { count++; day.setDate(day.getDate() - 1); }
+  return count;
+}
+
+// One short paragraph about the last seven days, and up to three things to work on
+export function weeklySummary(records, player, now = Date.now()) {
+  const DAY = 86400000;
+  const week = records.filter(r => r.at > now - 7 * DAY), before = records.filter(r => r.at <= now - 7 * DAY && r.at > now - 14 * DAY);
+  const m = metrics(week, player);
+  if (!m.games) return { text: 'You have not reviewed a game in the last 7 days.', todo: ['Review a game from this week: Lichess games are added when you sync.'] };
+  let text = `This week you reviewed ${m.games} game${m.games > 1 ? 's' : ''}`;
+  if (m.accuracy !== null) text += ` with ${Math.round(m.accuracy)}% accuracy`;
+  const last = metrics(before, player);
+  if (m.accuracy !== null && last.accuracy !== null && Math.abs(m.accuracy - last.accuracy) >= 1) text += `, ${m.accuracy > last.accuracy ? 'up' : 'down'} ${Math.round(Math.abs(m.accuracy - last.accuracy))} on the week before`;
+  text += '.';
+  const todo = [];
+  const phases = m.phases.filter(p => p.accuracy !== null).sort((a, b) => a.accuracy - b.accuracy);
+  if (phases.length) todo.push(`Work on the ${phases[0].name.toLowerCase()}: your accuracy there was ${Math.round(phases[0].accuracy)}%.`);
+  if (m.blunderRate !== null && m.blunderRate >= 1) todo.push(`Slow down before you commit: you blundered about once every ${Math.round(100 / m.blunderRate)} moves.`);
+  if (m.conversion !== null && m.conversion < 70) todo.push(`Practise winning won positions (the conversion trainer): you won ${Math.round(m.conversion)}% of them.`);
+  if (m.resilience !== null && m.resilience < 30) todo.push('Practise defending worse positions: few of your lost-looking games were saved.');
+  todo.push('Play your due mistakes below, so the same ones stop coming back.');
+  return { text, todo: todo.slice(0, 3) };
+}
+
 // The days until a mistake comes back after 1, 2, 3 ... right answers; a wrong answer starts over
 export const INTERVALS = [1, 3, 7, 21];
 export function nextBox(box, correct) { return correct ? Math.min(box + 1, INTERVALS.length) : 0; }

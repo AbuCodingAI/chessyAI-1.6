@@ -8,7 +8,7 @@ import { parsePgn, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn
 import { annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts } from './tactics.js';
 import { loadOpenings, theory } from './openings.js';
-import { history as savedGames, pending, reviews, saveReviews } from './store.js';
+import { history as savedGames, pending, reviews, saveReviews, markActive } from './store.js';
 import { compactReview } from './insights-data.js';
 import { copyText } from './modes.js';
 
@@ -50,6 +50,12 @@ export function initReview() {
       notes: graded, evals, bests: graded.map((_, i) => bestSan(i)) });
     $('review-copy-annotated').textContent = (await copyText(text)) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('review-copy-annotated').textContent = 'Copy annotated PGN'; }, 1500);
+  };
+  $('review-play-here').onclick = () => {
+    const fen = review.game.fens?.[review.ply];
+    if (!fen) return;
+    pending.position = { fen, title: `Play from move ${review.ply} of the review`, note: 'Play on from the position you were looking at. Chessy shows its best move after each of yours.' };
+    location.hash = '#learn';
   };
   for (const [id, delta] of [['review-first', -1e6], ['review-prev', -1], ['review-next', 1], ['review-last', 1e6]]) {
     $(id).onclick = () => step(delta);
@@ -281,6 +287,7 @@ function keepForInsights(current) {
     if (at >= 0) reviews.splice(at, 1); // analysed again: the new grading replaces the old
     reviews.push(record);
     saveReviews();
+    markActive();
   } catch (error) { console.error('insights:', error); /* a bonus: never let it break a review */ }
 }
 
@@ -513,6 +520,7 @@ function render() {
   const graded = notes();
   $('review-copy-annotated').disabled = !(game.variant === 'standard' && graded.length === moves.length && moves.length > 0 && !review.analysing);
   const here = moves[ply - 1];
+  $('review-play-here').disabled = game.variant !== 'standard' || !!review.branch || !game.fens?.[ply] || new Chess(game.fens[ply]).isGameOver();
 
   const item = review.items[ply];
   const arrow = item?.best && game.variant === 'standard' ? [{ from: item.best.slice(0, 2), to: item.best.slice(2, 4), color: ARROW }] : [];

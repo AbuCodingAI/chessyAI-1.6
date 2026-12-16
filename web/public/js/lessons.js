@@ -3,8 +3,8 @@ import { showTab } from './library.js';
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { LESSONS } from './lesson-data.js';
-import { lessons, save, sound, toast } from './store.js';
-import { drillCards, drillOpen, showDrill, initDrills } from './drills/index.js';
+import { lessons, save, sound, toast, pending } from './store.js';
+import { drillCards, drillOpen, showDrill, initDrills, playPosition } from './drills/index.js';
 
 const $ = id => document.getElementById(id);
 let board;
@@ -23,6 +23,11 @@ export function showLessons(param = '') {
     return card;
   }));
   $('lesson-list').append(...drillCards());
+  if (pending.position) {
+    const position = pending.position;
+    pending.position = null;
+    playPosition(position);
+  }
   if (drillOpen()) { showDrill(); return; }
   $('lesson-list').hidden = !!current;
   showTab(param);

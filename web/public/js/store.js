@@ -35,7 +35,19 @@ export const unlocked = read('chessAchievements', []);
 export const history = read('chessHistory', []); // finished games, newest first
 
 // A game finished on this site, kept so it can be reviewed later
+// The days something was played, reviewed or solved (YYYY-MM-DD, local time), for the streak
+export const activity = read('chessActivity', []);
+export const dayKey = (time = Date.now()) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export function markActive() {
+  const today = dayKey();
+  if (activity.at(-1) === today) return;
+  activity.push(today);
+  activity.splice(0, Math.max(0, activity.length - 400));
+  try { localStorage.setItem('chessActivity', JSON.stringify(activity)); } catch { /* not kept */ }
+}
+
 export function addHistory(game) {
+  markActive();
   history.unshift(game);
   history.length = Math.min(history.length, 40);
   localStorage.setItem('chessHistory', JSON.stringify(history));
@@ -49,7 +61,7 @@ export function saveReviews() {
   reviews.length = Math.min(reviews.length, 120);
   try { localStorage.setItem('chessReviews', JSON.stringify(reviews)); localStorage.setItem('chessMistakeBox', JSON.stringify(mistakeBox)); } catch { /* storage full: the reviews are simply not kept */ }
 }
-export const pending = { review: null };
+export const pending = { review: null, position: null };
 
 // The game in progress, so closing the tab does not lose it
 export const resume = {

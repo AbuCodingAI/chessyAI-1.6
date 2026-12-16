@@ -211,7 +211,13 @@ console.log('grading ok');
 
 // Insights: what reviewed games add up to
 {
-  const { phaseOf, metrics, takeaways, playerNames, compactReview, nextBox, dueIn } = await loadSite('insights-data.js');
+  const { phaseOf, metrics, takeaways, playerNames, compactReview, nextBox, dueIn, streak, weeklySummary } = await loadSite('insights-data.js');
+  // streaks: days in a row, counted back from today, or from yesterday when today is still empty
+  assert.equal(streak(['2026-03-08', '2026-03-09', '2026-03-10'], new Date(2026, 2, 10)), 3);
+  assert.equal(streak(['2026-03-08', '2026-03-09'], new Date(2026, 2, 10)), 2);
+  assert.equal(streak(['2026-03-07', '2026-03-09'], new Date(2026, 2, 10)), 1);
+  assert.equal(streak([], new Date(2026, 2, 10)), 0);
+  assert.equal(weeklySummary([], 'Me').todo.length, 1);
   assert.equal(phaseOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 0), 'o');
   assert.equal(phaseOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 30), 'm');
   assert.equal(phaseOf('8/5k2/8/8/3K4/8/R7/8 w - - 0 60', 10), 'e');
