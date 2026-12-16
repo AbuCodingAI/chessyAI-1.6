@@ -615,3 +615,17 @@ button.recent-game { width: 100%; display: grid; grid-template-columns: 3.2rem 1
 button.recent-game b { font-weight: 800; }
 button.recent-game.win b { color: #1f9d55; } button.recent-game.loss b { color: var(--danger); } button.recent-game.draw b { color: var(--muted); }
 button.recent-game small { color: var(--muted); text-transform: capitalize; }
+
+/* Speed: backdrop blur is the costly part of glass. Panels keep one cheap blur; buttons and fields on top of
+   a panel do not blur again (they sit on glass already), and the page's many small buttons stay light. */
+body { --lg-blur: blur(14px) saturate(150%); }
+body.dark { --lg-blur: blur(14px) saturate(140%); }
+body.glossy :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"], select, input),
+body.glossy.dark :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"], select, input) {
+  backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.dark[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .achievement, dialog, .toast, .modeswitch, .result-box) { background: rgb(14 22 40 / .62); }
+/* small cards inside panels do not need their own blur at all */
+body[data-skin="aero"] :is(.stat, .achievement, .lesson-card) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.glossy { --lg-drop: 0 4px 14px rgb(20 40 90 / .14); }
+body.glossy button { transition: background .15s, transform .12s; }
+body.glassboard .board { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
