@@ -6,11 +6,14 @@ import { Chess } from '/vendor/chess.js';
 const FILES = 'abcdefgh';
 const SYMBOLS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 
+export const PIECE_SETS = ['merida', 'chessnut', 'pixel', 'fantasy', 'spatial', 'celtic', 'mpchess', 'shapes', 'rhosgfx', 'california', 'caliente', 'cardinal', 'maestro', 'fresca', 'gioco', 'tatiana', 'staunty', 'dubrovny', 'anarcandy', 'icpieces'];
+
 export function pieceElement(piece) {
   const code = piece.color + piece.type.toUpperCase();
-  if (settings.pieceStyle === 'classic') {
+  if (settings.pieceStyle !== 'modern' && settings.pieceStyle !== 'alpha') {
+    const folder = PIECE_SETS.includes(settings.pieceStyle) ? `${settings.pieceStyle}/` : '';
     return Object.assign(document.createElement('img'),
-      { src: `/pieces/${code}.svg`, alt: code, draggable: false, className: 'piece' });
+      { src: `/pieces/${folder}${code}.svg`, alt: code, draggable: false, className: 'piece' });
   }
   // "modern": text symbols; "alpha": letters
   const text = settings.pieceStyle === 'alpha' ? piece.type.toUpperCase() : SYMBOLS[piece.type] + '︎';
