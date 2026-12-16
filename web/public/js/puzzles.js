@@ -1,7 +1,7 @@
 // Tactics puzzles, chosen near the player's puzzle rating.
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
-import { puzzleStats, save, sound, checkAchievements, markActive } from './store.js';
+import { puzzleStats, save, sound, checkAchievements, markActive, dayKey } from './store.js';
 
 const $ = id => document.getElementById(id);
 let board;
@@ -22,6 +22,37 @@ export async function showPuzzles() {
   }
   if (current) render();
   else next();
+}
+
+// The daily puzzle: the same one for everyone on a given date, chosen from the date alone
+function dailyPuzzle() {
+  const text = dayKey();
+  let hash = 0;
+  for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return puzzles[hash % puzzles.length];
+}
+
+function dailyState() {
+  const daily = puzzleStats.daily ??= { streak: 0, last: null };
+  const today = dayKey();
+  const yesterday = dayKey(Date.now() - 864e5);
+  if (daily.last !== today && daily.last !== yesterday) daily.streak = 0; // a missed day ends it
+  return { daily, today, done: daily.last === today };
+}
+
+function showDaily() {
+  const puzzle = dailyPuzzle();
+  const game = new Chess(puzzle.fen);
+  current = { puzzle, game, step: 0, solver: game.turn(), failed: false, done: false, hint: null, last: null, daily: true };
+  $('puzzle-feedback').textContent = 'Today\'s daily puzzle.';
+  $('puzzle-feedback').className = 'feedback';
+  render();
+}
+
+function renderDaily() {
+  if (!puzzles) return;
+  const { daily, done } = dailyState();
+  $('puzzle-daily').textContent = `📅 Daily puzzle${done ? ' ✓' : ''}${daily.streak ? ` · ${daily.streak} day${daily.streak > 1 ? 's' : ''}` : ''}`;
 }
 
 function next() {
@@ -56,6 +87,7 @@ function render() {
   $('puzzle-solved').textContent = puzzleStats.solved;
   $('puzzle-streak').textContent = puzzleStats.streak;
   $('puzzle-hint').disabled = $('puzzle-solution').disabled = done;
+  renderDaily();
   renderProgress();
 }
 
@@ -138,6 +170,16 @@ function attempt({ from, to, promotion }) {
 function solved() {
   current.done = true;
   puzzleStats.done.push(current.puzzle.id);
+  if (current.daily) {
+    const { daily, today, done } = dailyState();
+    if (!current.failed && !done) { daily.streak++; daily.last = today; }
+    feedback(current.failed ? 'Solved, after a miss. No streak for the daily puzzle.' : done ? 'Solved again. Today\'s daily puzzle was already counted.' : `Daily puzzle solved! ${daily.streak} day${daily.streak > 1 ? 's' : ''} in a row.`, 'good');
+    markActive('puzzle');
+    save();
+    checkAchievements();
+    render();
+    return;
+  }
   if (current.failed) feedback('Solved, after a miss.', 'good');
   else {
     puzzleStats.solved++;
@@ -175,6 +217,7 @@ function showSolution() {
 
 export function initPuzzles() {
   $('puzzle-next').onclick = () => puzzles && next();
+  $('puzzle-daily').onclick = () => puzzles && showDaily();
   $('puzzle-hint').onclick = () => current && !current.done && showHint();
   $('puzzle-solution').onclick = () => current && !current.done && showSolution();
 }

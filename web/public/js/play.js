@@ -82,6 +82,11 @@ export function initPlay() {
     $('copy-pgn').textContent = (await copyText(pgn())) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('copy-pgn').textContent = 'Copy PGN'; }, 1500);
   };
+  $('copy-fen').onclick = async () => {
+    const fen = match?.game.fen?.();
+    $('copy-fen').textContent = fen && (await copyText(fen)) ? 'Copied!' : 'Could not copy';
+    setTimeout(() => { $('copy-fen').textContent = 'Copy FEN'; }, 1500);
+  };
   $('resume-go').onclick = resumeGame;
   $('resume-drop').onclick = () => { resume.clear(); $('resume').hidden = true; };
 

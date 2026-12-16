@@ -15,6 +15,7 @@ export const BACKGROUNDS = [
   { id: 'night', name: 'Night', css: 'radial-gradient(1.5px 1.5px at 20% 30%, #fff9, transparent), radial-gradient(1px 1px at 70% 60%, #fff8, transparent), radial-gradient(1.5px 1.5px at 45% 80%, #fff9, transparent), radial-gradient(1px 1px at 85% 15%, #fff8, transparent), linear-gradient(#070b1a, #17254f)' },
   { id: 'dawn', name: 'Dawn', css: 'linear-gradient(170deg, #ffd9b8 0%, #f6a6b5 40%, #7b6fc4 100%)' },
   { id: 'aurora', name: 'Aurora', css: 'url(backgrounds/aurora.jpg) center / cover no-repeat' },
+  { id: 'prism', name: 'Prism', css: 'radial-gradient(circle at 20% 15%, #22d3ee, transparent 55%), radial-gradient(circle at 85% 80%, #a855f7, transparent 55%), linear-gradient(135deg, #38bdf8, #fbbf24 60%, #f472b6)' },
   { id: 'marble', name: 'Marble', css: 'radial-gradient(ellipse at 20% 10%, #ffffff, transparent 55%), radial-gradient(ellipse at 90% 80%, #cfd3d8, transparent 60%), linear-gradient(120deg, #e9ebee, #c7ccd2 50%, #eceef1)' },
 ];
 

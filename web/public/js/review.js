@@ -38,6 +38,11 @@ export function initReview() {
     $('review-copy').textContent = (await copyText(text)) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('review-copy').textContent = 'Copy PGN'; }, 1500);
   };
+  $('review-copy-fen').onclick = async () => {
+    const fen = review?.game.fens?.[review.ply];
+    $('review-copy-fen').textContent = fen && (await copyText(fen)) ? 'Copied!' : 'Could not copy';
+    setTimeout(() => { $('review-copy-fen').textContent = 'Copy FEN'; }, 1500);
+  };
   $('review-copy-annotated').onclick = async () => {
     const graded = notes();
     const moves = review.game.moves;

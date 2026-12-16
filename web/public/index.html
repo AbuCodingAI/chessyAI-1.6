@@ -106,7 +106,6 @@
 
         <aside class="panel" id="lichess-card">
           <h2>Play on Lichess</h2>
-          <p class="muted">Real people, on Lichess. You sign in on Lichess, and this site is only allowed to play games for you.</p>
           <p class="signed" id="hub-signed" hidden>Signed in as <strong id="hub-name"></strong> <button class="link" id="hub-logout" type="button">Log out</button></p>
           <div class="notice" id="hub-return" hidden>
             <strong>Your Lichess game is still going</strong>
@@ -122,10 +121,9 @@
               <option value="30+0">30 + 0 · 30 min</option>
             </select>
             <label class="toggle"><input type="checkbox" id="hub-rated" checked> Rated</label>
-            <p class="muted" id="hub-rated-note">Counts towards your Lichess rating. Turn it off to look for a casual game.</p>
           </fieldset>
           <button class="primary big" id="hub-play" type="button">Play</button>
-          <p class="muted">Lichess only lets outside apps find opponents for Rapid and slower games. For bullet and blitz, play on lichess.org and watch or review here.</p>
+          <ol class="recent" id="hub-recent" aria-label="Your last 3 Lichess games" hidden></ol>
           <p class="feedback" id="hub-message" aria-live="polite"></p>
         </aside>
 
@@ -146,6 +144,7 @@
             <button id="undo" title="Taking a move back makes the game unrated (U)">Take back</button>
             <button id="resign" class="danger">Resign</button>
             <button id="flip">Flip board</button>
+            <button id="copy-fen" title="Copy the position as FEN">Copy FEN</button>
             <button id="fullscreen" title="F">Full screen</button>
             <button id="theatre" title="T">Theatre</button>
             <button id="focus" title="Z">Focus</button>
@@ -357,6 +356,7 @@
           </div>
           <div class="buttons">
             <button id="review-flip">Flip board</button>
+            <button id="review-copy-fen" title="Copy the position on the board as FEN">Copy FEN</button>
             <button id="review-copy">Copy PGN</button>
             <button id="review-copy-annotated" disabled>Copy annotated PGN</button>
             <button id="review-play-here" disabled>Play from here</button>
@@ -387,6 +387,7 @@
             <button id="puzzle-solution">Show solution</button>
           </div>
           <button class="primary big" id="puzzle-next">Next puzzle</button>
+          <button class="big" id="puzzle-daily" title="The same puzzle for everyone today"></button>
           <div class="stats three">
             <div class="stat"><strong id="puzzle-user-rating"></strong><small>Your rating</small></div>
             <div class="stat"><strong id="puzzle-solved"></strong><small>Solved</small></div>

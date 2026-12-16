@@ -607,3 +607,11 @@ body.glassboard .board .square.light { background: color-mix(in srgb, var(--ligh
 body.glassboard .board .square.dark { background: color-mix(in srgb, var(--dark) 78%, transparent); }
 body.glassboard .board .square i { text-shadow: 0 0 3px rgb(255 255 255 / .6); }
 body.glassboard .board .piece { filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); }
+
+/* Your last games, in the Play on Lichess card */
+.recent { list-style: none; margin: .7rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+.recent[hidden] { display: none; }
+button.recent-game { width: 100%; display: grid; grid-template-columns: 3.2rem 1fr auto; gap: .5rem; align-items: center; text-align: left; font-weight: 500; }
+button.recent-game b { font-weight: 800; }
+button.recent-game.win b { color: #1f9d55; } button.recent-game.loss b { color: var(--danger); } button.recent-game.draw b { color: var(--muted); }
+button.recent-game small { color: var(--muted); text-transform: capitalize; }
