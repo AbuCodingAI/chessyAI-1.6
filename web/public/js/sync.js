@@ -2,6 +2,7 @@
 // This needs a real login, so that only the account's owner can link it.
 import * as lichess from './lichess.js';
 import { profile, save } from './store.js';
+import { reviewLatest } from './autoreview.js';
 
 const $ = id => document.getElementById(id);
 const STALE = 6 * 3600 * 1000;
@@ -26,6 +27,9 @@ export async function syncProfile() {
   }
   if (profile.username === 'ChessPlayer') profile.username = user.username;
   save();
+  // Grade the latest games in the background, for the Insights page
+  reviewLatest(user.username, say).then(n => say(n ? `Added ${n} recent game${n > 1 ? 's' : ''} to Insights.` : ''))
+    .catch(() => say(''));
   return profile.lichess;
 }
 
