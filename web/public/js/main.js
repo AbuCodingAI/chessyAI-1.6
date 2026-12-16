@@ -11,6 +11,8 @@ import { initLive, showLive, showWatch, leaveLive, liveKey } from './live.js';
 import { initReview, showReview, reviewKey } from './review.js';
 import { applyModes, initModes, toggleMode, showShortcuts } from './modes.js';
 import * as lichess from './lichess.js';
+import { pieceElement } from './board.js';
+import { Chess } from '/vendor/chess.js';
 import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -117,7 +119,46 @@ function applySettings() {
   document.body.dataset.theme = settings.theme;
   document.body.dataset.skin = settings.skin;
   document.body.classList.toggle('glossy', settings.glossy);
+  document.body.classList.toggle('glassboard', !!settings.glassBoard);
   applyBackground();
+  drawPreview();
+}
+
+// A small live board in Settings, so every change shows at once
+const THEMES = [...document.querySelectorAll('[data-setting="theme"] option')].map(o => [o.value, o.textContent]);
+function drawPreview() {
+  const board = $('settings-board');
+  if (!board) return;
+  const game = new Chess('r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 5');
+  const marks = { c5: 'last', f8: 'last', f6: 'selected', g4: 'target', e4: 'capture' };
+  const cells = [];
+  for (let rank = 7; rank >= 0; rank--) for (let file = 0; file < 8; file++) {
+    const name = 'abcdefgh'[file] + (rank + 1);
+    const square = document.createElement('div');
+    square.className = `square ${(file + rank) % 2 ? 'light' : 'dark'}${marks[name] && settings.highlightLast !== false ? ' ' + marks[name] : ''}`;
+    const piece = game.get(name);
+    if (piece) square.append(pieceElement(piece));
+    if (settings.coordinates) {
+      if (rank === 0) square.append(Object.assign(document.createElement('i'), { className: 'file', textContent: 'abcdefgh'[file] }));
+      if (file === 0) square.append(Object.assign(document.createElement('i'), { className: 'rank', textContent: String(rank + 1) }));
+    }
+    cells.push(square);
+  }
+  board.replaceChildren(...cells);
+  const swatches = $('theme-swatches');
+  if (swatches && !swatches.children.length) {
+    swatches.replaceChildren(...THEMES.map(([value, name]) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'swatch', title: name });
+      button.dataset.theme = value;
+      button.append(Object.assign(document.createElement('span'), { textContent: name }));
+      button.onclick = () => {
+        settings.theme = value; save(); applySettings(); updatePlay();
+        document.querySelector('[data-setting="theme"]').value = value;
+      };
+      return button;
+    }));
+  }
+  for (const swatch of swatches?.children ?? []) swatch.setAttribute('aria-pressed', String(swatch.dataset.theme === settings.theme));
 }
 
 function initSettings() {

@@ -103,11 +103,12 @@ export function metrics(records, player) {
   const rate = list => list.length >= 8 ? 100 * list.filter(m => BAD.includes(m[1])).length / list.length : null;
   const time = { known: clocked.length, trouble: hurried.length, troubleRate: rate(hurried), calmRate: rate(calm) };
 
+  const daring = { brilliant: ratedMoves.filter(m => m[1] === 'brilliant').length, interesting: ratedMoves.filter(m => m[1] === 'interesting').length };
   const blunderRate = per100(['blunder']), mistakeRate = per100(['mistake', 'blunder', 'missed']);
   return {
     games: games.length, accuracy: mean(games.map(g => g.accuracy).filter(a => a !== null)),
     series: games.filter(g => g.accuracy !== null).map(g => g.accuracy),
-    phases, conversion, resilience, openings, blunderRate, mistakeRate, pieces, themes, time,
+    phases, conversion, resilience, openings, blunderRate, mistakeRate, pieces, themes, time, daring,
     wonCount: won.length, lostCount: lost.length,
     safety: mistakeRate === null ? null : clamp(100 - 6 * mistakeRate, 0, 100),
   };
@@ -129,6 +130,10 @@ export function takeaways(m) {
   if (m.series.length >= 6) {
     const half = Math.floor(m.series.length / 2), change = mean(m.series.slice(-half)) - mean(m.series.slice(0, half));
     if (Math.abs(change) >= 2) lines.push(`Your accuracy is ${change > 0 ? 'up' : 'down'} ${Math.abs(Math.round(change))} points between your earlier and your later games.`);
+  }
+  if (m.daring && m.daring.brilliant + m.daring.interesting > 0) {
+    const { brilliant, interesting } = m.daring;
+    lines.push(`You found ${brilliant} brilliant and ${interesting} interesting sacrifice${brilliant + interesting > 1 ? 's' : ''} in ${m.games} game${m.games > 1 ? 's' : ''}. Brilliant ones were the best move; interesting ones kept the advantage but were not.`);
   }
   const worstPiece = [...(m.pieces ?? [])].filter(p => p.bad >= 2).sort((a, b) => b.bad / b.moves - a.bad / a.moves)[0];
   if (worstPiece) lines.push(`Most of your mistakes come with the ${PIECE_NAMES[worstPiece.type]}: ${worstPiece.bad} in ${worstPiece.moves} moves.`);

@@ -333,6 +333,7 @@
             <details class="legend">
               <summary>How moves are graded</summary>
               <p><span class="badge kind-brilliant">!!</span> <b>Brilliant</b>: a sacrifice or underpromotion that is the top engine move (or within 0.2 of it) and keeps your advantage.<br>
+                 <span class="badge kind-interesting">!?</span> <b>Interesting</b>: a sacrifice that was not the best move (mate in 4 instead of mate in 2, +8 instead of +31) but still keeps a clear advantage.<br>
                  <span class="badge kind-great">!</span> <b>Great</b>: the only good move, but not a sacrifice.<br>
                  <span class="badge kind-best">★</span> <b>Best</b>: the engine's top choice.<br>
                  <span class="badge kind-excellent">✔</span> <b>Excellent</b>: gives up at most 0.2 of a pawn.<br>
@@ -604,7 +605,11 @@
               <option value="neon">Neon</option>
             </select>
           </label>
-          <div class="board-preview" aria-hidden="true"></div>
+          <div class="preview-stage" aria-label="Preview of your board">
+            <div class="board settings-board" id="settings-board"></div>
+          </div>
+          <div class="swatches" id="theme-swatches" role="group" aria-label="Board colours"></div>
+          <label class="toggle"><input type="checkbox" data-setting="glassBoard"> Glass board <small>(see-through squares in the board colour)</small></label>
           <label class="field">Pieces
             <select data-setting="pieceStyle">
               <option value="classic">Classic</option>

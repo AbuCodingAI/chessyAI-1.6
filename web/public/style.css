@@ -10,22 +10,22 @@ body.dark {
   --line: #3c3935; --accent: #6b9c45; --danger: #e0665c; --shadow: 0 1px 2px rgb(0 0 0 / .4);
   color-scheme: dark;
 }
-body[data-theme="modern"] { --light: #dfe3e6; --dark: #7d8a96; }
-body[data-theme="wood"] { --light: #e6c9a0; --dark: #8f5b34; }
-body[data-theme="blue"] { --light: #dee9f2; --dark: #5b84ad; }
-body[data-theme="green"] { --light: #eeeed2; --dark: #769656; }
-body[data-theme="brown"] { --light: #f0d9b5; --dark: #946f51; }
-body[data-theme="walnut"] { --light: #d9b88f; --dark: #6b4226; }
-body[data-theme="tournament"] { --light: #ffffdd; --dark: #86a666; }
-body[data-theme="ice"] { --light: #e8f1f8; --dark: #8aa7c4; }
-body[data-theme="aqua"] { --light: #dcf3f0; --dark: #4fa9a5; }
-body[data-theme="purple"] { --light: #ebe4f2; --dark: #8d73b0; }
-body[data-theme="rose"] { --light: #f6e3e8; --dark: #c47b92; }
-body[data-theme="coral"] { --light: #f6e2d2; --dark: #d9835f; }
-body[data-theme="sand"] { --light: #f3e6c8; --dark: #c8a469; }
-body[data-theme="newspaper"] { --light: #f2f0ea; --dark: #a9a69c; }
-body[data-theme="midnight"] { --light: #8e9abb; --dark: #46537a; }
-body[data-theme="neon"] { --light: #3b4d78; --dark: #1b2442; }
+:is(body, .swatch)[data-theme="modern"] { --light: #dfe3e6; --dark: #7d8a96; }
+:is(body, .swatch)[data-theme="wood"] { --light: #e6c9a0; --dark: #8f5b34; }
+:is(body, .swatch)[data-theme="blue"] { --light: #dee9f2; --dark: #5b84ad; }
+:is(body, .swatch)[data-theme="green"] { --light: #eeeed2; --dark: #769656; }
+:is(body, .swatch)[data-theme="brown"] { --light: #f0d9b5; --dark: #946f51; }
+:is(body, .swatch)[data-theme="walnut"] { --light: #d9b88f; --dark: #6b4226; }
+:is(body, .swatch)[data-theme="tournament"] { --light: #ffffdd; --dark: #86a666; }
+:is(body, .swatch)[data-theme="ice"] { --light: #e8f1f8; --dark: #8aa7c4; }
+:is(body, .swatch)[data-theme="aqua"] { --light: #dcf3f0; --dark: #4fa9a5; }
+:is(body, .swatch)[data-theme="purple"] { --light: #ebe4f2; --dark: #8d73b0; }
+:is(body, .swatch)[data-theme="rose"] { --light: #f6e3e8; --dark: #c47b92; }
+:is(body, .swatch)[data-theme="coral"] { --light: #f6e2d2; --dark: #d9835f; }
+:is(body, .swatch)[data-theme="sand"] { --light: #f3e6c8; --dark: #c8a469; }
+:is(body, .swatch)[data-theme="newspaper"] { --light: #f2f0ea; --dark: #a9a69c; }
+:is(body, .swatch)[data-theme="midnight"] { --light: #8e9abb; --dark: #46537a; }
+:is(body, .swatch)[data-theme="neon"] { --light: #3b4d78; --dark: #1b2442; }
 
 /* Interface styles: the colours of the whole site, each with a light and a dark version */
 body[data-skin="aero"] { --bg: #d5ebfa; --surface: rgb(255 255 255 / .62); --raised: #e4f1fc; --text: #14293d; --muted: #4f6b85;
@@ -309,14 +309,14 @@ button.count.label:hover { text-decoration: underline; }
 #report-jump { min-height: 1.3em; margin: 0; font-size: .85rem; }
 
 /* Move kinds: the colours follow the usual game reports */
-.kind-brilliant { --k: #1baca6; } .kind-great { --k: #5c8bb0; } .kind-best { --k: #6fa33a; }
+.kind-brilliant { --k: #1baca6; } .kind-great { --k: #5c8bb0; } .kind-interesting { --k: #8e5bd0; } .kind-best { --k: #6fa33a; }
 .kind-excellent { --k: #8fb548; } .kind-good { --k: #98958f; } .kind-book { --k: #a88865; }
 .kind-forced { --k: #8a8a8a; } .kind-inaccuracy { --k: #d9ac00; } .kind-mistake { --k: #e58f2a; } .kind-blunder { --k: #ca3431; }
 .kind-missed { --k: #d95a86; }
-.ply.brilliant { color: #1baca6; font-weight: 700; } .ply.great { color: #5c8bb0; font-weight: 700; }
+.ply.brilliant { color: #1baca6; font-weight: 700; } .ply.great { color: #5c8bb0; font-weight: 700; } .ply.interesting { color: #8e5bd0; font-weight: 700; }
 .ply.best { color: #6fa33a; } .ply.book { color: #a88865; } .ply.inaccuracy { color: #b39100; }
 .ply.mistake { color: #d98100; } .ply.blunder { color: #ca3431; font-weight: 700; } .ply.missed { color: #d95a86; font-weight: 600; }
-.ply.current.brilliant, .ply.current.great, .ply.current.best, .ply.current.book, .ply.current.inaccuracy,
+.ply.current.brilliant, .ply.current.great, .ply.current.interesting, .ply.current.best, .ply.current.book, .ply.current.inaccuracy,
 .ply.current.mistake, .ply.current.blunder, .ply.current.missed { color: var(--accent-text); }
 .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.55em; height: 1.55em; padding: 0 .25em;
          border-radius: 99px; background: var(--k, #888); color: #fff; font: 800 .7rem system-ui, sans-serif; font-style: normal; }
@@ -330,7 +330,7 @@ button.count.label:hover { text-decoration: underline; }
 .moment { text-align: left; font-weight: 600; font-size: .85rem; padding: .3rem .5rem; border-left: 4px solid var(--k); }
 .moment[hidden], #review-report[hidden] { display: none; }
 #review-report { display: flex; flex-direction: column; gap: .4rem; }
-.dot.brilliant { fill: #1baca6; } .dot.great { fill: #5c8bb0; } .dot.missed { fill: #d95a86; }
+.dot.brilliant { fill: #1baca6; } .dot.great { fill: #5c8bb0; } .dot.interesting { fill: #8e5bd0; } .dot.missed { fill: #d95a86; }
 
 .evalrow { display: flex; gap: .4rem; align-items: stretch; }
 .evalrow .board { flex: 1; min-width: 0; width: auto; }
@@ -526,3 +526,84 @@ body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[ari
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 12px 40px rgb(10 40 80 / .35); }
 body.dark .result-box { background: rgb(20 40 70 / .35); border-color: rgb(150 200 255 / .3); }
 .result-box::backdrop { background: rgb(0 20 50 / .25); backdrop-filter: blur(5px); }
+
+/* Liquid glass (after iOS 26): clear, deeply blurred, lit along the edges, soft round shapes. No gloss band. */
+body {
+  --lg-fill: rgb(255 255 255 / .16); --lg-fill-hover: rgb(255 255 255 / .3);
+  --lg-rim: inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .9), inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .5),
+            inset 0 0 14px rgb(255 255 255 / .18);
+  --lg-drop: 0 8px 28px rgb(20 40 90 / .16), 0 1px 3px rgb(20 40 90 / .1);
+  --lg-blur: blur(22px) saturate(190%) brightness(1.04); }
+body.dark { --lg-fill: rgb(255 255 255 / .07); --lg-fill-hover: rgb(255 255 255 / .16);
+  --lg-rim: inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .55), inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .25),
+            inset 0 0 14px rgb(255 255 255 / .07);
+  --lg-drop: 0 10px 32px rgb(0 0 0 / .4); --lg-blur: blur(24px) saturate(170%) brightness(.95); }
+
+/* panels */
+body[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .achievement, dialog, .toast, .modeswitch),
+body[data-skin="aero"] .result-box {
+  background: var(--lg-fill); border: 0; border-radius: 22px;
+  backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-rim), var(--lg-drop); }
+body[data-skin="aero"] header { border-radius: 0 0 26px 26px; }
+body[data-skin="aero"] .panel .stat { background: rgb(255 255 255 / .12); border-radius: 16px; box-shadow: var(--lg-rim); }
+body[data-skin="aero"] .modeswitch { border-radius: 999px; }
+body.dark[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .achievement, dialog, .toast, .modeswitch) { border: 0; }
+.result-box { border-radius: 28px; }
+
+/* buttons: capsules */
+body.glossy :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label, .ctxmenu button, .promotion button, .pocket button) {
+  background: var(--lg-fill); border: 0; border-radius: 999px; text-shadow: none;
+  backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-rim), 0 3px 12px rgb(20 40 90 / .12);
+  transition: background .25s, box-shadow .25s, transform .2s cubic-bezier(.3, 1.6, .5, 1); }
+body.glossy.dark :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label, .ctxmenu button, .promotion button, .pocket button) {
+  background: var(--lg-fill); border: 0; box-shadow: var(--lg-rim), 0 4px 14px rgb(0 0 0 / .3); }
+body.glossy button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button),
+body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button) { background: var(--lg-fill-hover); }
+body.glossy button:active:not(:disabled, .link, .square, .count.label) { transform: scale(.94); }
+/* the main action is tinted glass, not a solid slab */
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
+  background: color-mix(in srgb, var(--accent) 58%, transparent); color: var(--accent-text); text-shadow: 0 1px 2px rgb(0 0 0 / .25);
+  box-shadow: var(--lg-rim), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); }
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 72%, transparent); filter: none; }
+/* tall cards that are buttons (bots, modes) get big soft corners instead of a capsule */
+body.glossy :is(.bot, .mode, .drill, .tile):not(.link) { border-radius: 20px; }
+/* fields */
+body.glossy :is(select, input:not([type="checkbox"], [type="range"])) { background: var(--lg-fill); border: 0; border-radius: 14px; box-shadow: var(--lg-rim);
+  backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); }
+
+/* Liquid glass, dark: tinted and darkened behind, so light text stays readable on any background */
+body.dark { --lg-fill: rgb(18 26 46 / .42); --lg-fill-hover: rgb(60 78 120 / .5);
+  --lg-blur: blur(26px) saturate(160%) brightness(.55);
+  --lg-rim: inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .5), inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .2), inset 0 0 18px rgb(255 255 255 / .05);
+  --lg-drop: 0 12px 36px rgb(0 0 0 / .45); }
+body.dark[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .achievement, dialog, .toast, .modeswitch, .result-box) { background: var(--lg-fill); }
+body.dark[data-skin="aero"] .panel .stat { background: rgb(255 255 255 / .06); }
+body.dark[data-skin="aero"] :is(.result, .raised, .moves, #move-list, .board-preview) { background: rgb(8 14 30 / .38); border-radius: 16px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+body.glossy.dark :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label, .ctxmenu button, .promotion button, .pocket button, .primary) { background: rgb(40 56 96 / .4); color: var(--text); }
+body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button, .primary) { background: var(--lg-fill-hover); }
+body.glossy.dark :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) { background: color-mix(in srgb, var(--accent) 62%, rgb(8 14 30) 20%); }
+body.glossy.dark :is(select, input:not([type="checkbox"], [type="range"])) { background: rgb(8 14 30 / .45); }
+body.dark :is(.muted, small) { color: #b7c6dc; }
+.result-box::backdrop { background: rgb(0 10 30 / .35); }
+body.dark .result-box::backdrop { background: rgb(0 0 10 / .55); }
+
+/* Settings preview, colour swatches and the glass board */
+.preview-stage { padding: 1rem; border-radius: 22px; margin: .6rem 0;
+  background: radial-gradient(circle at 20% 15%, #22d3ee, transparent 55%), radial-gradient(circle at 85% 80%, #a855f7, transparent 55%), linear-gradient(135deg, #38bdf8, #fbbf24 60%, #f472b6); }
+.settings-board { width: min(100%, 22rem); margin: 0 auto; pointer-events: none; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: .4rem; margin: .4rem 0 .6rem; }
+button.swatch { padding: .25rem; display: flex; flex-direction: column; align-items: center; gap: .2rem; font-size: .7rem; border-radius: 14px !important; }
+button.swatch::before { content: ""; width: 100%; aspect-ratio: 2; border-radius: 8px; background: repeating-conic-gradient(var(--dark) 0 25%, var(--light) 0 50%) 0 0 / 50% 100%; }
+body.glassboard button.swatch::before { background: repeating-conic-gradient(color-mix(in srgb, var(--dark) 55%, transparent) 0 25%, color-mix(in srgb, var(--light) 28%, transparent) 0 50%) 0 0 / 50% 100%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .5); }
+button.swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Glass board: the squares keep the colour of the theme but let the background show through */
+body.glassboard .board { background: rgb(255 255 255 / .08); border-radius: 18px;
+  backdrop-filter: blur(18px) saturate(1.7); -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  box-shadow: inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .85), inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .4), 0 14px 40px rgb(10 30 70 / .3); }
+body.glassboard .board .square.light { background: color-mix(in srgb, var(--light) 42%, transparent); }
+body.glassboard .board .square.dark { background: color-mix(in srgb, var(--dark) 78%, transparent); }
+body.glassboard .board .square i { text-shadow: 0 0 3px rgb(255 255 255 / .6); }
+body.glassboard .board .piece { filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); }

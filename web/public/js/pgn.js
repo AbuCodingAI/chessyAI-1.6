@@ -20,8 +20,8 @@ export function buildPgn({ headers = {}, sans, result = '*', variant = 'standard
 // A PGN with the review in it: a symbol (NAG) and a comment after each move that stands out, and the engine's
 // evaluation after every move. notes[i]: { kind, loss }; evals[i]: the evaluation after move i for White, as text
 // ("0.31", "#3"); bests[i]: the engine's move there, in SAN.
-const NAGS = { brilliant: 3, great: 1, inaccuracy: 6, mistake: 2, missed: 2, blunder: 4 };
-const NAMES = { brilliant: 'Brilliant', great: 'Great move', inaccuracy: 'Inaccuracy', mistake: 'Mistake', missed: 'Missed', blunder: 'Blunder' };
+const NAGS = { brilliant: 3, great: 1, interesting: 5, inaccuracy: 6, mistake: 2, missed: 2, blunder: 4 };
+const NAMES = { brilliant: 'Brilliant', great: 'Great move', interesting: 'Interesting move', inaccuracy: 'Inaccuracy', mistake: 'Mistake', missed: 'Missed', blunder: 'Blunder' };
 export function buildAnnotatedPgn({ headers = {}, sans, result = '*', variant = 'standard', notes = [], evals = [], bests = [] }) {
   const tags = { Event: 'Chessy game', Site: 'Chessy', ...headers, Result: result, Annotator: 'Chessy engine review' };
   if (variant !== 'standard') tags.Variant = VARIANT_NAMES[variant];

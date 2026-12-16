@@ -6,6 +6,8 @@
 //   Brilliant  a sacrifice or an underpromotion that is the engine's top move (or
 //              within 0.2 of it) and keeps your advantage. When the top move
 //              mates, only an equally fast mate counts: M2 becoming M4 does not
+//   Interesting a sacrifice that is not the top move (a longer mate, or a smaller edge than the
+//              best move had) but still keeps a clear advantage: !?
 //   Great      the only good move (every alternative gives up a lot)
 //   Best       the engine's top choice
 //   Excellent  gives up at most 0.2 of a pawn compared with the best move
@@ -17,20 +19,22 @@
 //              without losing the game
 export const MATE = 32000;
 
-export const KINDS = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'missed', 'blunder'];
+export const KINDS = ['brilliant', 'great', 'interesting', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'missed', 'blunder'];
 export const LABELS = {
-  brilliant: 'Brilliant', great: 'Great move', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book',
+  brilliant: 'Brilliant', great: 'Great move', interesting: 'Interesting', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book',
   forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', missed: 'Missed', blunder: 'Blunder',
 };
 // What a grade looks like in a small round badge
-export const ICONS = { brilliant: '!!', great: '!', best: '★', excellent: '✔', good: '✓', book: '📖', forced: '→', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??' };
+export const ICONS = { brilliant: '!!', great: '!', interesting: '!?', best: '★', excellent: '✔', good: '✓', book: '📖', forced: '→', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??' };
 export const SYMBOLS = {
-  brilliant: '!!', great: '!', best: '', excellent: '', good: '', book: '', forced: '', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??',
+  brilliant: '!!', great: '!', interesting: '!?', best: '', excellent: '', good: '', book: '', forced: '', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??',
 };
 
 const EXCELLENT_CP = 20;  // gives up at most 0.2 of a pawn
 const GOOD_CP = 50;       // at most 0.5
 const ONLY_MOVE_GAP = 12; // points of winning chance the next best move must give up
+const INTERESTING_STILL = 70; // a sacrifice only counts as interesting if it still leaves this much winning chance
+const INTERESTING_LOSS = 10;  // and gives up less than this compared with the best move
 const MISSED_BEST = 75;   // winning chance of the move that was missed (a clear advantage)
 const MISSED_STILL = 40;  // and what the move played still holds: the game was not thrown away
 
@@ -108,6 +112,10 @@ export function classify(move, before, after, facts = {}) {
     else kind = 'best';
   } else if (daring && !isMate(bestScore) && !isMate(played) && cp <= EXCELLENT_CP && loss < 5) {
     kind = 'brilliant'; // a sacrifice as good as the top move, give or take 0.2
+  } else if ((facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && winPercent(played) >= INTERESTING_STILL && loss < INTERESTING_LOSS) {
+    // A sacrifice that was not the best move, like mate in 4 instead of mate in 2, or +8 instead of +31,
+    // but the edge is still there: interesting
+    kind = 'interesting';
   } else if (cp <= EXCELLENT_CP && loss < 5) kind = 'excellent';
   else if (cp <= GOOD_CP && loss < 5) kind = 'good';
   else {
@@ -182,7 +190,7 @@ export function summarize(notes, moves, ratings = {}) {
 
 // The moments worth a look: the moves that stand out, in the order played
 export function keyMoments(notes) {
-  const worth = new Set(['brilliant', 'great', 'mistake', 'missed', 'blunder']);
+  const worth = new Set(['brilliant', 'great', 'interesting', 'mistake', 'missed', 'blunder']);
   return notes.map((note, index) => ({ index, kind: note.kind, loss: note.loss })).filter(m => worth.has(m.kind));
 }
 

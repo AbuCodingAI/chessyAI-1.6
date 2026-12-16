@@ -366,7 +366,7 @@ function saveReportImage() {
     g.fillText(summary[c].accuracy == null ? '–' : `${summary[c].accuracy.toFixed(0)}%`, x, 290);
     g.font = '24px sans-serif'; g.fillStyle = '#c9d6bf';
     g.fillText(`accuracy${summary[c].performance ? ` · performance ${summary[c].performance}` : ''}`, x, 326);
-    g.fillText(['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder'].map(k => `${summary[c].counts[k]} ${k}`).join('  ·  ').slice(0, 60), x, 364);
+    g.fillText(['brilliant', 'great', 'interesting', 'inaccuracy', 'mistake', 'blunder'].map(k => `${summary[c].counts[k]} ${k}`).join('  ·  ').slice(0, 60), x, 364);
   };
   col('w', 50); col('b', 640);
   // evaluation graph, from White's side
@@ -698,6 +698,8 @@ function describe(ply, note) {
       return `${head} Brilliant! ${what} that keeps the advantage: the top engine move.${note.bestScore >= 31700 ? ` Mate in ${showScore(note.bestScore).slice(1)}.` : ''}`;
     }
     case 'missed': return `${head} Missed: ${facts.missedSacrifice ? 'the best move was a sacrifice, which is hard to find' : 'there was something really good here, and this move let most of it go'}.${engine}`;
+    case 'interesting':
+      return `${head} Interesting! ${facts.underpromotion ? 'An underpromotion' : 'A sacrifice'} that keeps a clear advantage, but it was not the best move.${engine}`;
     case 'great':
       return `${head} Great move: the only good move here.${alternative()}`;
     case 'best': return `${head} Best: the top engine move.`;
@@ -815,7 +817,7 @@ function showReport(graded, name) {
 
   const moments = keyMoments(graded);
   const strongest = moments.filter(m => m.kind === 'mistake' || m.kind === 'blunder').sort((a, b) => b.loss - a.loss).slice(0, 5);
-  const shown = [...moments.filter(m => m.kind === 'brilliant' || m.kind === 'great'), ...strongest].sort((a, b) => a.index - b.index);
+  const shown = [...moments.filter(m => m.kind === 'brilliant' || m.kind === 'great' || m.kind === 'interesting'), ...strongest].sort((a, b) => a.index - b.index);
   $('report-moments').replaceChildren(...shown.map(({ index, kind }) => {
     const move = moves[index];
     const button = document.createElement('button');
@@ -849,7 +851,7 @@ function drawGraph(graded, scores) {
   }
   parts.push(make('line', { x1: 0, y1: height / 2, x2: width, y2: height / 2, class: 'graph-mid' }));
   graded.forEach((note, i) => {
-    if (['brilliant', 'great', 'mistake', 'missed', 'blunder'].includes(note.kind)) {
+    if (['brilliant', 'great', 'interesting', 'mistake', 'missed', 'blunder'].includes(note.kind)) {
       parts.push(make('circle', { cx: x(i + 1), cy: y(i + 1), r: 3.5, class: `dot ${note.kind}` }));
     }
   });

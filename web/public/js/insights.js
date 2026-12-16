@@ -58,7 +58,8 @@ function render() {
   $('ins-stats').replaceChildren(
     stat(m.games, 'Games reviewed'), stat(pct(m.accuracy), 'Average accuracy'),
     stat(m.blunderRate === null ? '–' : m.blunderRate.toFixed(1), 'Blunders per 100 moves'),
-    stat(pct(m.conversion), 'Winning positions won'), stat(pct(m.resilience), 'Lost positions saved'));
+    stat(pct(m.conversion), 'Winning positions won'), stat(pct(m.resilience), 'Lost positions saved'),
+    stat(m.daring.brilliant + m.daring.interesting, 'Brilliant or interesting sacrifices'));
   const days = streak(activity);
   const week = weeklySummary(reviews, player);
   $('ins-streak').textContent = days ? `🔥 ${days} day${days > 1 ? 's' : ''} in a row` : 'No streak yet: play, review or solve a puzzle today.';

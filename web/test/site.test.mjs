@@ -107,7 +107,7 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   // a sacrifice that wins by force is brilliant even when other moves win as well
   const mating = view(MATE - 3, 'd5g8', 900);
   assert.equal(kind(mating, 'd5g8', MATE - 3, { sacrifice: true, lost: 9 }), 'brilliant');
-  assert.equal(kind(view(MATE - 3, 'a1a2'), 'd5g8', MATE - 7, { sacrifice: true }), 'excellent'); // mate in 2 became mate in 4: not the top move
+  assert.equal(kind(view(MATE - 3, 'a1a2'), 'd5g8', MATE - 7, { sacrifice: true }), 'interesting'); // mate in 2 became mate in 4: not the top move, but a sacrifice that still mates
   assert.equal(kind(mating, 'd5g8', MATE - 3, { lost: 0 }), 'best');                    // no sacrifice
   assert.equal(kind(mating, 'd5g8', MATE - 3, { sacrifice: true, lost: 9, mate: true }), 'best');
   assert.equal(kind(view(900, 'd5g8', 850), 'd5g8', 900, { sacrifice: true }), 'brilliant'); // the top move keeps the advantage
@@ -122,6 +122,12 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.equal(kind(view(MATE - 1, 'h6f7'), 'd6f7', MATE - 1), 'best'); // a different move that mates as fast
   assert.equal(kind(view(MATE - 1, 'h6f7'), 'd6f7', MATE), 'best');      // (the mating move leaves the opponent mated)
   assert.equal(kind(view(30, 'e2e4'), 'e2e4', 30), 'best');
+  // a sacrifice that keeps the edge but was not the best move is interesting (!?)
+  assert.equal(kind(view(MATE - 3, 'a1a2'), 'h5h7', 800, { sacrifice: true }), 'interesting'); // +8 instead of mate
+  assert.equal(kind(view(MATE - 3, 'a1a2'), 'h5h7', MATE - 7, { sacrifice: true }), 'interesting'); // mate in 4 instead of mate in 2
+  assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true }), 'interesting');
+  assert.equal(kind(view(800, 'a1a2'), 'h5h7', 100, { sacrifice: true }), 'missed'); // the edge is mostly gone: not interesting
+  assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, {}), 'good'); // not a sacrifice
   assert.equal(kind(view(30, 'e2e4'), 'd2d4', 15), 'excellent'); // gives up 0.15
   assert.equal(kind(view(30, 'e2e4'), 'd2d4', -5), 'good');      // gives up 0.35
   assert.equal(kind(view(0, 'e2e4'), 'd2d4', -60), 'inaccuracy'); // 0.6 from an equal position
@@ -160,6 +166,7 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.equal(summary.b.counts.excellent, 1);
   assert.ok(summary.w.accuracy > 0 && summary.w.accuracy < 60 && summary.b.accuracy > 99);
   assert.deepEqual(keyMoments(notes), [{ index: 2, kind: 'blunder', loss: notes[2].loss }]);
+  assert.deepEqual(keyMoments([{ kind: 'interesting', loss: 2 }, { kind: 'good', loss: 0 }]), [{ index: 0, kind: 'interesting', loss: 2 }]); // !? is a key moment
 }
 {
   const row = (kind, accuracy, n) => Array.from({ length: n }, () => ({ kind, accuracy }));
@@ -235,6 +242,10 @@ console.log('grading ok');
   assert.equal(m.openings[0].games, 2);
   assert.ok(takeaways(m).some(line => /winning positions/.test(line)));
   assert.equal(metrics(records, 'Nobody').games, 0);
+  assert.deepEqual(m.daring, { brilliant: 0, interesting: 0 });
+  const dared = [game('Me', 5, '1-0', [[0, 'brilliant', 0, 100, 0, 'm', 50], [1, 'good', 0, 99, 0, 'm', 50], [0, 'interesting', 4, 80, 0, 'm', 50], ...good.slice(3)])];
+  assert.deepEqual(metrics(dared, 'Me').daring, { brilliant: 1, interesting: 1 });
+  assert.ok(takeaways(metrics(dared, 'Me')).some(line => /1 brilliant and 1 interesting/.test(line)));
   // black sees the evaluation from its own side
   const asBlack = metrics([{ ...records[0], white: 'Rival', black: 'Me', result: '0-1' }], 'Me');
   assert.equal(asBlack.lostCount, 1); // +6.0 for white is -6.0 for black
