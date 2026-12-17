@@ -8,6 +8,7 @@ import { VariantGame, VARIANTS } from './variants/rules.js';
 import { enraged, taunt } from './chocker.js';
 import { buildPgn } from './pgn.js';
 import { copyText, notifyTurn, toggleMode } from './modes.js';
+import * as tablebase from './tablebase.js';
 import { celebrate, showResult } from './result.js';
 import { stats, profile, settings, save, sound, checkAchievements, addHistory, pending, resume, remembered } from './store.js';
 
@@ -33,9 +34,20 @@ const other = color => color === 'w' ? 'b' : 'w';
 let board;
 let match = null;
 let timer = null;
-const choice = { variant: 'standard', opponent: 'easy', color: 'w', time: 'rapid10' };
+const choice = { variant: 'standard', opponent: 'easy', color: 'w', time: 'rapid10', odds: 'none' };
+
+// The usual start with one of Chessy's pieces taken off, for a handicap game. Chessy has the colour you do not play.
+const ODDS = { pawn: ['f2', 'f7'], knight: ['b1', 'b8'], bishop: ['f1', 'f8'], rook: ['a1', 'a8'], queen: ['d1', 'd8'] };
+export function oddsFen(odds, chessyColor) {
+  const game = new Chess();
+  const square = ODDS[odds]?.[chessyColor === 'w' ? 0 : 1];
+  if (!square) return null;
+  game.remove(square);
+  // chess.js drops castling rights for a rook that is no longer there
+  return game.fen().replace(/ 0 1$/, ' 0 1');
+}
 const LOCAL = { id: 'local', name: 'Two players', icon: '👥', blurb: 'Share this device.' };
-const newGame = variant => variant === 'standard' ? new Chess() : new VariantGame(variant);
+const newGame = (variant, fen) => variant === 'standard' ? (fen ? new Chess(fen) : new Chess()) : new VariantGame(variant);
 // Which opponents each game offers
 const offers = (bot, variant) => bot.id === 'local' || bot.id === 'randy' ||
   (variant === 'standard' ? !bot.variant : !!bot.variant);
@@ -67,6 +79,7 @@ export function initPlay() {
     button.onclick = () => { choice.color = button.dataset.color; showChoice(); };
   }
   $('time').onchange = () => { choice.time = $('time').value; showChoice(); };
+  $('odds').onchange = () => { choice.odds = $('odds').value; showChoice(); };
   $('start').onclick = () => start();
   $('undo').onclick = undo;
   $('resign').onclick = resign;
@@ -87,6 +100,7 @@ export function initPlay() {
     $('copy-fen').textContent = fen && (await copyText(fen)) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('copy-fen').textContent = 'Copy FEN'; }, 1500);
   };
+  for (const [id, delta] of [['game-first', -1e6], ['game-prev', -1], ['game-next', 1], ['game-last', 1e6]]) $(id).onclick = () => match && step(delta);
   $('resume-go').onclick = resumeGame;
   $('resume-drop').onclick = () => { resume.clear(); $('resume').hidden = true; };
 
@@ -110,6 +124,9 @@ function showChoice() {
   }
   for (const b of document.querySelectorAll('[data-variant]')) b.setAttribute('aria-pressed', b.dataset.variant === choice.variant);
   for (const b of document.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', b.dataset.color === choice.color);
+  // A handicap needs an opponent to give it to, and ordinary chess
+  $('odds-field').hidden = !(choice.variant === 'standard' && choice.opponent !== LOCAL.id);
+  $('odds').value = choice.odds;
   // Randy joins the main list when it is the only extra opponent
   const randy = document.querySelector('[data-bot="randy"]');
   if (standard) $('fun-bots').prepend(randy);
@@ -146,12 +163,13 @@ function start() {
   const { variant } = choice;
   const human = !bot ? 'w' : choice.color === 'random' ? pick(['w', 'b']) : choice.color;
   const [seconds, increment, category] = TIMES[choice.time];
+  const startFen = bot && variant === 'standard' && choice.odds !== 'none' ? oddsFen(choice.odds, other(human)) : null;
   begin({
-    game: newGame(variant), variant, bot, human, orientation: human, increment, category,
+    game: newGame(variant, startFen), variant, bot, human, orientation: human, increment, category, startFen,
     // Mystery picks its real strength once per game
     plays: bot?.id === 'mystery' ? pick(['noob', 'beginner', 'easy', 'medium', 'hard']) : bot?.id,
     clocks: seconds ? { w: seconds, b: seconds } : null,
-    tookBack: false,
+    tookBack: !!startFen, // a handicap game is not rated
   });
 }
 
@@ -186,7 +204,7 @@ function saveResume() {
   resume.save({
     variant: match.variant, bot: match.bot?.id ?? null, plays: match.plays, human: match.human,
     orientation: match.orientation, increment: match.increment, category: match.category,
-    clocks: match.clocks, tookBack: match.tookBack, moves: match.game.history({ verbose: true }).map(m => m.lan),
+    clocks: match.clocks, tookBack: match.tookBack, startFen: match.startFen ?? null, moves: match.game.history({ verbose: true }).map(m => m.lan),
   });
 }
 
@@ -203,12 +221,12 @@ function resumeGame() {
   const bot = botById(saved?.bot);
   if (!saved || (saved.bot && !bot)) { resume.clear(); $('resume').hidden = true; return; }
   try {
-    const game = newGame(saved.variant);
+    const game = newGame(saved.variant, saved.startFen);
     for (const uci of saved.moves) playUci(game, uci);
     choice.variant = saved.variant;
     begin({
       game, variant: saved.variant, bot, human: saved.human, orientation: saved.orientation, increment: saved.increment,
-      category: saved.category, plays: saved.plays, clocks: saved.clocks, tookBack: saved.tookBack,
+      category: saved.category, plays: saved.plays, clocks: saved.clocks, tookBack: saved.tookBack, startFen: saved.startFen ?? null,
     });
   } catch {
     resume.clear();
@@ -278,9 +296,14 @@ async function botTurn() {
   const started = performance.now();
   let reply;
   try {
-    reply = await engine.botMove({
+    // The strongest bots play endgames of 7 pieces or fewer perfectly, from the tablebase
+    if ((current.plays === 'hard' || current.plays === 'max') && current.variant === 'standard' && !current.fenStart) {
+      const best = await tablebase.bestMove(current.game.fen(), { timeout: 2500 });
+      if (best && current.game.moves({ verbose: true }).some(m => m.from + m.to + (m.promotion || '') === best)) reply = { move: best };
+    }
+    reply ??= await engine.botMove({
       bot: current.plays, moves, newGame: current.fresh, rating: botById(current.plays)?.rating,
-      variant: current.variant === 'standard' ? null : current.variant,
+      variant: current.variant === 'standard' ? null : current.variant, fen: current.startFen ?? undefined,
       timeLeft: current.clocks?.[current.game.turn()],
     });
   } catch (error) {
@@ -377,7 +400,9 @@ function headers() {
     b: bot ? (match.human === 'b' ? profile.username : bot.name) : 'Black',
   };
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
-  return { White: names.w, Black: names.b, Date: date, Event: `Game against ${bot ? bot.name : 'a friend'}` };
+  const tags = { White: names.w, Black: names.b, Date: date, Event: `Game against ${bot ? bot.name : 'a friend'}${match.startFen ? ` (handicap: ${choice.odds})` : ''}` };
+  if (match.startFen) Object.assign(tags, { SetUp: '1', FEN: match.startFen });
+  return tags;
 }
 
 function pgn() {
@@ -390,7 +415,7 @@ function gameRecord() {
   const winner = match.over.winner;
   return {
     variant: match.variant, headers: headers(), result: winner ? RESULT[winner] : '1/2-1/2',
-    ucis: match.game.history({ verbose: true }).map(m => m.lan), source: 'This site',
+    ucis: match.game.history({ verbose: true }).map(m => m.lan), source: 'This site', startFen: match.startFen ?? null,
   };
 }
 

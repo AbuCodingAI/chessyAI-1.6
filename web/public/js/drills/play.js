@@ -15,7 +15,7 @@ const DRAW_MOVES = 25;
 export function playOut(ui, board, options, buttons = []) {
   const { fen, goal = 'win' } = options;
   const color = options.color ?? new Chess(fen).turn();
-  const session = { moves: [...(options.moves ?? [])], busy: false, over: false, hint: null, token: 0, start: null, judged: false };
+  const session = { moves: [...(options.moves ?? [])], busy: false, over: false, hint: null, token: 0, start: null, judged: false, deadline: null };
   let showBest = true;
 
   const gameNow = () => {
@@ -37,7 +37,12 @@ export function playOut(ui, board, options, buttons = []) {
       game, orientation: color, movable: mine ? color : null, lastMove: last ? parts(last) : null,
       arrows: showBest && session.hint ? [{ ...session.hint, color: ARROW }] : [],
     });
-    if (!session.over) ui.status(session.busy ? 'Chessy is thinking…' : mine ? 'Your move' : "Chessy's move");
+    // At a set pace every move of yours has a time limit; the clock starts when it is your turn
+    if (options.pace) {
+      if (mine && !session.deadline) session.deadline = Date.now() + options.pace * 1000;
+      if (!mine) session.deadline = null;
+    }
+    if (!session.over) ui.status(session.busy ? 'Chessy is thinking…' : mine ? `Your move${options.pace ? ` · ${options.pace} s` : ''}` : "Chessy's move");
     ui.buttons([
       { label: '↶ Take back', onClick: takeback, disabled: session.busy || !session.moves.length, id: 'drill-takeback' },
       { label: showBest ? 'Hide best move' : 'Show best move', onClick: () => { showBest = !showBest; render(); } },
@@ -141,11 +146,42 @@ export function playOut(ui, board, options, buttons = []) {
     if (gameNow().turn() !== color) reply(session.token).catch(e => ui.say(e.message, true));
   }
 
+  if (options.pace) ui.every(250, () => {
+    if (session.dead || session.over || !session.deadline) return;
+    const left = Math.ceil((session.deadline - Date.now()) / 1000);
+    if (left > 0) { ui.status(`Your move · ${left} s`); return; }
+    session.deadline = null;
+    end(`Out of time: you did not move within ${options.pace} seconds. You made ${myMoves()} moves in time. Take back or restart to try again.`, false);
+  });
   board.onMove = onMove;
   render();
   if (gameNow().turn() !== color && !gameNow().isGameOver()) reply(session.token).catch(e => ui.say(e.message, true));
-  return { stop: () => { session.token++; } };
+  return { stop: () => { session.token++; session.dead = true; } };
 }
+
+// Positions to play at a set pace: every move of yours has a time limit
+const pace = {
+  id: 'pace', icon: '⏳', title: 'Play at a set pace', summary: 'Play a position out against Chessy, with a time limit on every move of yours.', group: 'Vision and speed',
+  start(ui, data) {
+    const board = ui.board();
+    const all = Object.entries(data.scenarios).flatMap(([kind, list]) => list.map(p => ({ ...p, kind })));
+    let current = null;
+    const selects = ui.selects([
+      { id: 'pace', label: 'Seconds per move', options: [[5, '5'], [10, '10'], [20, '20'], [30, '30']], value: 10, onChange: () => play() },
+      { id: 'position', label: 'Position', options: all.map((p, i) => [i, `${p.name}`]), onChange: () => play() },
+    ]);
+    function play() {
+      current?.stop();
+      const position = all[Number(selects.position.value)];
+      ui.text(position.note);
+      ui.say('');
+      current = playOut(ui, board, { fen: position.fen, goal: position.goal ?? 'hold', pace: Number(selects.pace.value) },
+        [{ label: 'Restart', onClick: play, primary: true }]);
+      ui.stats([['Pace', `${selects.pace.value} s`], ['Goal', { win: 'Win', draw: 'Draw', hold: 'Keep it' }[position.goal ?? 'hold']]]);
+    }
+    play();
+  },
+};
 
 // A drill that picks from a list of named positions
 function positions(id, icon, title, summary, key, { goal = 'hold', chooseColor = false } = {}) {
@@ -216,6 +252,7 @@ function generated(id, icon, title, summary, losing) {
 }
 
 export const playDrills = [
+  pace,
   generated('conversion', '🏁', 'Conversion', 'Start a winning position against Chessy and finish the job.', false),
   generated('defence', '🛡️', 'Defend a lost position', 'You are behind. Hold on for a draw, or better.', true),
   positions('endgame', '♔', 'Endgames', 'King and pawn endings, rook endings and the basic mates.', 'endgame', { goal: 'win' }),

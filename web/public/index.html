@@ -16,6 +16,7 @@
       <a href="#play">Play</a>
       <a href="#watch">Watch</a>
       <a href="#review">Review</a>
+      <a href="#editor">Editor</a>
       <a href="#puzzles">Puzzles</a>
       <a href="#learn">Learn</a>
       <a href="#profile">Profile</a>
@@ -89,6 +90,16 @@
               <button type="button" data-color="b">Black</button>
             </div>
           </fieldset>
+          <label class="field" id="odds-field">Handicap: Chessy plays without
+            <select id="odds">
+              <option value="none">Nothing: an even game</option>
+              <option value="pawn">its f-pawn</option>
+              <option value="knight">a knight</option>
+              <option value="bishop">a bishop</option>
+              <option value="rook">a rook</option>
+              <option value="queen">its queen</option>
+            </select>
+          </label>
           <label class="field">Time control
             <select id="time">
               <option value="bullet1">Bullet · 1 min</option>
@@ -140,6 +151,12 @@
           </div>
           <div id="chat" class="chat" aria-live="polite"></div>
           <div class="moves" id="moves"></div>
+          <div class="nav-buttons">
+            <button id="game-first" aria-label="First position">⏮</button>
+            <button id="game-prev" aria-label="Previous move">◀</button>
+            <button id="game-next" aria-label="Next move">▶</button>
+            <button id="game-last" aria-label="Latest position">⏭</button>
+          </div>
           <div class="buttons">
             <button id="undo" title="Taking a move back makes the game unrated (U)">Take back</button>
             <button id="resign" class="danger">Resign</button>
@@ -247,6 +264,12 @@
                 <div class="buttons"><button class="primary" id="draw-yes">Accept</button><button id="draw-no">Decline</button></div>
               </div>
               <div class="moves" id="play-moves"></div>
+              <div class="nav-buttons">
+                <button id="play-first" aria-label="First position">⏮</button>
+                <button id="play-prev" aria-label="Previous move">◀</button>
+                <button id="play-next" aria-label="Next move">▶</button>
+                <button id="play-last" aria-label="Latest position">⏭</button>
+              </div>
               <div id="play-controls">
                 <div class="buttons">
                   <button id="play-resign" class="danger">Resign</button>
@@ -258,7 +281,8 @@
                 <h2 id="play-result"></h2>
                 <div class="buttons">
                   <button id="play-review">Review game</button>
-                  <button class="primary" id="play-new">New game</button>
+                  <button class="primary" id="play-again" title="Look for another game with the same settings">Seek again</button>
+                  <button id="play-new">New game</button>
                 </div>
               </div>
               <p><a id="play-open" target="_blank" rel="noopener noreferrer">Open on Lichess</a></p>
@@ -307,6 +331,12 @@
         <aside class="panel">
           <progress id="review-progress" max="1" value="0" hidden></progress>
           <p class="status" id="review-note" aria-live="polite"></p>
+          <div id="review-lookup" class="lookup" hidden>
+            <p id="lookup-tb" class="lookup-line" hidden></p>
+            <div id="lookup-masters" hidden></div>
+            <div class="buttons"><button id="lookup-lines" type="button">Show the top 3 moves</button></div>
+            <ol id="lookup-lines-out" class="lookup-lines" hidden></ol>
+          </div>
           <div id="review-branch" class="branch">
             <p class="muted" id="branch-hint">Move a piece on the board to try a different move and see what would have happened.</p>
             <div id="branch-open" hidden>
@@ -663,6 +693,8 @@
           </label>
           <label class="toggle"><input type="checkbox" data-setting="highlightLast"> Highlight the last move</label>
           <label class="toggle"><input type="checkbox" data-setting="showCaptured"> Show captured pieces</label>
+          <label class="toggle"><input type="checkbox" data-setting="blindfold"> Blindfold: hide the pieces <small>(hold the board to peek)</small></label>
+          <label class="toggle"><input type="checkbox" data-setting="reduceEffects"> Reduce effects <small>(no blur or animation: smoother on slow computers)</small></label>
           <label class="toggle"><input type="checkbox" data-setting="autoFlip"> Turn the board each move in two-player games</label>
           <label class="toggle"><input type="checkbox" data-setting="confirmResign"> Ask before resigning</label>
           <label class="toggle"><input type="checkbox" data-setting="notifyTurn"> Mark the tab when it is your move</label>
@@ -676,6 +708,45 @@
             </select>
           </label>
         </div>
+      </div>
+    </section>
+
+    <section class="view" id="editor-view" hidden>
+      <div class="game">
+        <div class="table">
+          <div class="board" id="editor-board" aria-label="Board editor"></div>
+          <div class="palette" id="editor-palette" role="group" aria-label="Pieces to place"></div>
+        </div>
+        <aside class="panel">
+          <h2>Board editor</h2>
+          <p class="muted">Pick a piece, then click squares to place it. The eraser removes a piece.</p>
+          <div class="buttons">
+            <button id="editor-clear" type="button">Clear</button>
+            <button id="editor-start" type="button">Start position</button>
+            <button id="editor-flip" type="button">Flip</button>
+          </div>
+          <label class="field">Side to move
+            <select id="editor-turn"><option value="w">White</option><option value="b">Black</option></select>
+          </label>
+          <div class="castling" role="group" aria-label="Castling rights">
+            <label class="toggle"><input type="checkbox" data-castle="K" checked> White O-O</label>
+            <label class="toggle"><input type="checkbox" data-castle="Q" checked> White O-O-O</label>
+            <label class="toggle"><input type="checkbox" data-castle="k" checked> Black O-O</label>
+            <label class="toggle"><input type="checkbox" data-castle="q" checked> Black O-O-O</label>
+          </div>
+          <label class="field">FEN
+            <input id="editor-fen" spellcheck="false" autocomplete="off" aria-label="FEN">
+          </label>
+          <p class="feedback" id="editor-message" aria-live="polite"></p>
+          <div class="buttons">
+            <button id="editor-load" type="button">Load FEN</button>
+            <button id="editor-copy" type="button">Copy FEN</button>
+          </div>
+          <button class="primary big" id="editor-play" type="button">Play this position against Chessy</button>
+          <div class="buttons"><button id="editor-lines" type="button">Show the top 3 moves</button></div>
+          <p class="lookup-line" id="editor-tb" hidden></p>
+          <ol class="lookup-lines" id="editor-lines-out" hidden></ol>
+        </aside>
       </div>
     </section>
 

@@ -39,7 +39,10 @@ def main():
     for move in moves:
         board.push(move)
         infos.append(engine.analyse(board, limit) if not board.is_game_over() else None)
-    engine.quit()
+    try:
+        engine.quit()
+    except Exception:  # an engine that is slow to shut down must not lose the report
+        engine.close()
 
     print(f"{game.headers.get('White')} vs {game.headers.get('Black')}  {game.headers.get('Result')}  ({game.headers.get('Opening', '')})")
     board = game.board()

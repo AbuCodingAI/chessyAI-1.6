@@ -12,12 +12,13 @@ import { initReview, showReview, reviewKey } from './review.js';
 import { applyModes, initModes, toggleMode, showShortcuts } from './modes.js';
 import * as lichess from './lichess.js';
 import { pieceElement } from './board.js';
+import { initEditor, showEditor } from './editor.js';
 import { Chess } from '/vendor/chess.js';
 import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast } from './store.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = {
-  play: showHub, live: showLive, watch: showWatch, review: showReview, puzzles: showPuzzles, learn: showLessons,
+  play: showHub, live: showLive, watch: showWatch, review: showReview, editor: showEditor, puzzles: showPuzzles, learn: showLessons,
   profile: showProfile, settings: null, about: null,
 };
 // Focus and theatre mode apply only while a game is on the board: being played, watched or reviewed,
@@ -120,6 +121,8 @@ function applySettings() {
   document.body.dataset.skin = settings.skin;
   document.body.classList.toggle('glossy', settings.glossy);
   document.body.classList.toggle('glassboard', !!settings.glassBoard);
+  document.body.classList.toggle('blindfold', !!settings.blindfold);
+  document.body.classList.toggle('lite', !!settings.reduceEffects);
   applyBackground();
   drawPreview();
 }
@@ -186,6 +189,7 @@ initLibrary();
 initData();
 initSync(showProfile);
 initReview();
+initEditor();
 initPuzzles();
 initLessons();
 initProfile();

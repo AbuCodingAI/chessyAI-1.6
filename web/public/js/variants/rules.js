@@ -413,6 +413,32 @@ export class VariantGame {
 
   turn() { return COLORS[this.position.turn]; }
 
+  // The position as a FEN (like chess.js's): pieces, side to move, castling, en passant and the move counts.
+  // Crazyhouse adds the pockets in brackets after the pieces, three-check the checks still to give (3+3).
+  fen() {
+    const p = this.position;
+    const rows = [];
+    for (let rank = 7; rank >= 0; rank--) {
+      let text = '', empty = 0;
+      for (let file = 0; file < 8; file++) {
+        const code = p.board[rank * 8 + file];
+        if (!code) { empty++; continue; }
+        if (empty) { text += empty; empty = 0; }
+        const letter = LETTERS[code & 7];
+        text += code >> 3 ? letter : letter.toUpperCase();
+      }
+      rows.push(text + (empty || ''));
+    }
+    let placement = rows.join('/');
+    if (p.variant === 'crazyhouse') {
+      const held = [0, 1].map(color => [QUEEN, ROOK, BISHOP, KNIGHT, PAWN].map(type => (color ? LETTERS[type] : LETTERS[type].toUpperCase()).repeat(p.pockets[color][type])).join('')).join('');
+      placement += `[${held}]`;
+    }
+    const castling = ['K', 'Q', 'k', 'q'].filter((_, i) => p.castling & (1 << i)).join('') || '-';
+    const checks = p.variant === 'threecheck' ? ` ${3 - p.checks[0]}+${3 - p.checks[1]}` : '';
+    return `${placement} ${COLORS[p.turn]} ${castling} ${p.ep >= 0 ? squareName(p.ep) : '-'}${checks} ${p.halfmove} ${Math.floor(this.played.length / 2) + 1}`;
+  }
+
   piece(sq) {
     const code = this.position.board[sq];
     return code ? { type: LETTERS[code & 7], color: COLORS[code >> 3], square: squareName(sq) } : null;

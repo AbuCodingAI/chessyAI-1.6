@@ -11,6 +11,7 @@ import { loadOpenings, theory, bookMoves } from './openings.js';
 import { history as savedGames, pending, reviews, saveReviews, markActive, sound } from './store.js';
 import { compactReview } from './insights-data.js';
 import { copyText } from './modes.js';
+import * as tablebase from './tablebase.js';
 
 const $ = id => document.getElementById(id);
 const other = color => color === 'w' ? 'b' : 'w';
@@ -64,6 +65,14 @@ export function initReview() {
     pending.position = { fen, title: `Play from move ${review.ply} of the review`, note: 'Play on from the position you were looking at. Chessy shows its best move after each of yours.' };
     location.hash = '#learn';
   };
+  // A swipe on the board steps through the game
+  let touchX = null;
+  $('review-board').addEventListener('touchstart', e => { touchX = e.touches.length === 1 && !e.target.closest('.piece') ? e.touches[0].clientX : null; }, { passive: true }); // dragging a piece is not a swipe
+  $('review-board').addEventListener('touchend', e => {
+    if (touchX === null || !review) return;
+    const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+    if (Math.abs(dx) > 70) $(dx < 0 ? 'review-next' : 'review-prev').click();
+  }, { passive: true });
   for (const [id, delta] of [['review-first', -1e6], ['review-prev', -1], ['review-next', 1], ['review-last', 1e6]]) {
     $(id).onclick = () => step(delta);
   }
@@ -263,9 +272,43 @@ function stopAnalysis() {
   task = null;
 }
 
+// The engine's scores for a game are kept, so opening the same game again does not wait for the engine.
+// Keyed by the moves and the effort spent; the last few games only.
+const CACHE_KEY = 'chessEngineCache', CACHE_MAX = 12;
+function cacheKey(game, nodes) {
+  let hash = 2166136261;
+  for (const ch of `${game.startFen ?? ''}|${game.moves.map(m => m.uci).join(' ')}|${nodes}`) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return `${hash.toString(36)}-${game.moves.length}`;
+}
+const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) ?? []; } catch { return []; } };
+function cached(key, count) {
+  const entry = readCache().find(e => e.k === key);
+  if (!entry || entry.i.length !== count + 1) return null;
+  return entry.i.map(([score, best, second], index) => ({ index, total: count + 1, score, best, second: second ? { score: second[0], move: second[1] } : null }));
+}
+function remember(key, items) {
+  try {
+    const compact = items.map(item => [item.score, item.best, item.second ? [item.second.score, item.second.move] : null]);
+    const list = readCache().filter(e => e.k !== key);
+    list.push({ k: key, i: compact });
+    localStorage.setItem(CACHE_KEY, JSON.stringify(list.slice(-CACHE_MAX)));
+  } catch { /* storage full: not essential */ }
+}
+
 function analyse() {
   stopAnalysis();
   const current = review;
+  const key = cacheKey(current.game, Number($('review-speed').value));
+  const known = cached(key, current.game.moves.length);
+  if (known) { // analysed before with the same effort
+    current.items = known;
+    current.bestSacrifice = [];
+    current.progress = known.length;
+    current.analysing = false;
+    render();
+    keepForInsights(current);
+    return;
+  }
   current.items = [];
   current.bestSacrifice = [];
   current.progress = 0;
@@ -280,7 +323,7 @@ function analyse() {
       render();
     },
   });
-  task.done.then(() => { current.analysing = false; if (review === current) { render(); keepForInsights(current); } }).catch(error => {
+  task.done.then(() => { current.analysing = false; if (current.items.filter(Boolean).length === current.game.moves.length + 1) remember(key, current.items); if (review === current) { render(); keepForInsights(current); } }).catch(error => {
     current.analysing = false;
     if (error.message !== 'cancelled' && review === current) message(error.message);
   });
@@ -649,11 +692,72 @@ function render() {
   });
   $('review-moves').replaceChildren(...list);
   $('review-moves').querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+  lookup();
   const branch = review.branch;
   branchPanel();
   if (branch) renderBranch();
   for (const id of ['review-first', 'review-prev']) $(id).disabled = branch ? id === 'review-first' && branch.at === 1 : ply === 0;
   for (const id of ['review-next', 'review-last']) $(id).disabled = branch ? branch.at === branch.moves.length : ply === moves.length;
+}
+
+// What the position on the board is known for: the endgame tablebase (7 pieces or fewer), what the masters played
+// (the opening), and the engine's best few moves on request
+let lookupToken = 0;
+const lines = { fen: null, items: null, busy: false };
+const STANDARD_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+function lookup() {
+  const box = $('review-lookup');
+  const standard = review.game.variant === 'standard' && !review.branch;
+  box.hidden = !standard;
+  if (!standard) return;
+  const ply = review.ply, fen = review.game.fens?.[ply];
+  if (!fen) { box.hidden = true; return; }
+  const token = ++lookupToken;
+  const button = $('lookup-lines'), out = $('lookup-lines-out');
+  // the engine's lines belong to a position, not to a render: keep them while it stays on the board
+  if (lines.fen !== fen) { lines.fen = fen; lines.items = null; lines.busy = false; }
+  button.disabled = lines.busy || new Chess(fen).isGameOver();
+  button.textContent = lines.busy ? 'Looking…' : 'Show the top 3 moves';
+  out.hidden = !lines.items;
+  if (lines.items) out.replaceChildren(...lines.items.map(text => Object.assign(document.createElement('li'), { textContent: text })));
+  button.onclick = async () => {
+    const asked = fen;
+    lines.busy = true; button.disabled = true; button.textContent = 'Looking…';
+    try {
+      const found = await engine.topLines({ fen: review.game.fens[0] === STANDARD_START ? 'startpos' : review.game.fens[0], moves: review.game.moves.slice(0, ply).map(m => m.uci), count: 3 });
+      const game = new Chess(asked);
+      const items = found.map(({ move, score }) => {
+        const san = game.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] })?.san; game.undo();
+        return `${san} (${showScore(game.turn() === 'w' ? score : -score)})`;
+      });
+      if (lines.fen === asked) lines.items = items;
+    } catch { /* cancelled or not available */ }
+    lines.busy = false;
+    if (review && lines.fen === fen) lookup(); // draw it (or the button again)
+  };
+  const tbLine = $('lookup-tb'), masters = $('lookup-masters');
+  tbLine.hidden = masters.hidden = true;
+  if (tablebase.inTablebase(fen)) {
+    tablebase.probe(fen).then(answer => {
+      if (token !== lookupToken || !answer) return;
+      const best = answer.moves?.[0];
+      tbLine.textContent = `Tablebase: ${tablebase.describeResult(answer, new Chess(fen).turn())}.${best ? ` Best move: ${best.san}.` : ''}`;
+      tbLine.hidden = false;
+    });
+  }
+  if (ply <= 24 && review.game.fens[0] === STANDARD_START) {
+    lichess.mastersPosition(review.game.moves.slice(0, ply).map(m => m.uci)).then(data => {
+      if (token !== lookupToken || !data?.moves?.length) return;
+      const rows = data.moves.slice(0, 5).map(move => {
+        const total = move.white + move.draws + move.black || 1;
+        const pct = n => Math.round(100 * n / total);
+        return Object.assign(document.createElement('li'), { textContent: `${move.san}: ${total.toLocaleString()} games, ${pct(move.white)}% / ${pct(move.draws)}% / ${pct(move.black)}% (White / draw / Black)` });
+      });
+      masters.replaceChildren(Object.assign(document.createElement('strong'), { textContent: 'Masters played here' }), Object.assign(document.createElement('ul'), { className: 'lookup-moves' }));
+      masters.querySelector('ul').append(...rows);
+      masters.hidden = false;
+    }).catch(() => {});
+  }
 }
 
 const pawns = cp => (cp / 100).toFixed(1);

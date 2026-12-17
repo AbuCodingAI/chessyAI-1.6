@@ -48,7 +48,9 @@ export function initLive() {
   $('draw-yes').onclick = () => answerDraw(true);
   $('draw-no').onclick = () => answerDraw(false);
   $('play-review').onclick = reviewPlayed;
+  for (const [id, delta] of [['play-first', -1e6], ['play-prev', -1], ['play-next', 1], ['play-last', 1e6]]) $(id).onclick = () => stepLive(delta);
   $('play-new').onclick = () => { playing = null; showPlay(); };
+  $('play-again').onclick = () => { playing = null; showPlay(); if (lichess.session() && !seekAbort) startSeek(); }; // the form still holds the last game's settings
   for (const button of document.querySelectorAll('[data-seek-color]')) {
     button.onclick = () => {
       for (const b of document.querySelectorAll('[data-seek-color]')) b.setAttribute('aria-pressed', b === button);
@@ -558,12 +560,28 @@ function drawPlay() {
     const works = !live.over && game.moves({ verbose: true }).some(m => m.from === wanted.from && m.to === wanted.to && (m.promotion || '') === (wanted.promotion || ''));
     if (works) { humanMove(wanted); return; }
   }
+  // Stepping back through the game: you only look, you cannot move from an earlier position
+  const total = live.ucis.length;
+  const viewing = live.viewPly != null && live.viewPly < total;
+  let shown = game, shownMoves = moves;
+  if (viewing) {
+    shown = makeGame(live.variant, live.startFen);
+    for (const uci of live.ucis.slice(0, live.viewPly)) applyUci(shown, uci);
+    shownMoves = moves.slice(0, live.viewPly);
+  }
+  const lastShown = shownMoves.at(-1);
   board.show({
-    game, orientation: live.orientation, movable: myTurn ? live.color : null,
-    lastMove: last ? { from: last.from, to: last.to } : null, alwaysAsk: live.variant === 'antichess',
-    premove: !live.over && live.variant === 'standard' ? live.color : null, premoveSet: live.premove ?? null,
+    game: shown, orientation: live.orientation, movable: myTurn && !viewing ? live.color : null,
+    lastMove: lastShown ? { from: lastShown.from, to: lastShown.to } : null, alwaysAsk: live.variant === 'antichess',
+    premove: !live.over && !viewing && live.variant === 'standard' ? live.color : null, premoveSet: live.premove ?? null,
   });
-  showCaptured(game, live.orientation, moves);
+  showCaptured(shown, live.orientation, shownMoves);
+  if (live.variant === 'threecheck') for (const side of ['top', 'bottom']) {
+    const color = (side === 'bottom') === (live.orientation === 'w') ? 'w' : 'b';
+    $(`live-${side}-note`).textContent = `checks ${shown.checks(color)}/3  ${$(`live-${side}-note`).textContent}`.trim();
+  }
+  for (const id of ['play-first', 'play-prev']) $(id).disabled = (live.viewPly ?? total) === 0;
+  for (const id of ['play-next', 'play-last']) $(id).disabled = !viewing;
   $('play-controls').hidden = live.over;
   $('play-over').hidden = !live.over;
   $('play-open').hidden = false;
@@ -571,6 +589,7 @@ function drawPlay() {
   $('play-resign').textContent = live.started ? 'Resign' : 'Abort';
   $('play-draw').disabled = !live.started;
   $('play-status').textContent = live.over ? '' :
+    viewing ? `Move ${live.viewPly} of ${total} · press End to return` :
     `${live.rated ? 'Rated' : 'Casual'} ${live.speed} · ${live.variantName} · ` + (myTurn ? 'your move' : "opponent's move");
   if (live.over) {
     const state = live.result;
@@ -582,14 +601,13 @@ function drawPlay() {
   $('play-moves').replaceChildren(...game.history().flatMap((san, i) => {
     const cells = [];
     if (i % 2 === 0) cells.push(Object.assign(document.createElement('span'), { textContent: `${i / 2 + 1}.` }));
-    cells.push(Object.assign(document.createElement('span'), { textContent: san }));
+    const cell = Object.assign(document.createElement('span'), { textContent: san, className: `ply${i + 1 === (live.viewPly ?? total) ? ' current' : ''}` });
+    cell.onclick = () => { live.viewPly = i + 1 === total ? null : i + 1; drawPlay(); };
+    cells.push(cell);
     return cells;
   }));
-  $('play-moves').scrollTop = $('play-moves').scrollHeight;
-  for (const side of ['top', 'bottom']) {
-    const color = (side === 'bottom') === (live.orientation === 'w') ? 'w' : 'b';
-    $(`live-${side}-note`).textContent = live.variant === 'threecheck' ? `checks ${game.checks(color)}/3` : '';
-  }
+  if (viewing) $('play-moves').querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+  else $('play-moves').scrollTop = $('play-moves').scrollHeight;
   showPockets(board.selected);
   tickClocks();
 }
@@ -703,7 +721,23 @@ function reviewPlayed() {
   location.hash = '#review';
 }
 
+// Step through the game being played (looking only: moves cannot be made from an earlier position)
+function stepLive(delta) {
+  const live = playing;
+  if (!live?.ucis) return;
+  const total = live.ucis.length;
+  const now = Math.max(0, Math.min(total, (live.viewPly ?? total) + delta));
+  live.viewPly = now === total ? null : now;
+  drawPlay();
+}
+
 export function liveKey(key) {
+  if (tab === 'play' && playing) {
+    if (key === 'arrowleft') return stepLive(-1);
+    if (key === 'arrowright') return stepLive(1);
+    if (key === 'home') return stepLive(-1e6);
+    if (key === 'end') return stepLive(1e6);
+  }
   if (key === 'f' && (watching || playing)) {
     const current = tab === 'play' ? playing : watching;
     if (current) { current.orientation = other(current.orientation); tab === 'play' ? drawPlay() : drawWatch(); }

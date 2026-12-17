@@ -1,6 +1,6 @@
 // Runs Chessy (WebAssembly) away from the page, so thinking never freezes it.
 import { Chess } from '/vendor/chess.js';
-import { botById, levelFor, OPENINGS } from './bots.js';
+import { botById, levelFor, OPENINGS, REPERTOIRE } from './bots.js';
 import { chooseChockerMove } from './chocker.js';
 import { isQuiet } from './tactics.js';
 import { VariantGame } from './variants/rules.js';
@@ -59,9 +59,9 @@ function search(moves, { depth = 0, nodes = 0, milliseconds = 0 }, fen = 'startp
 const uci = move => move.from + move.to + (move.promotion || '');
 const pick = list => list[Math.floor(Math.random() * list.length)];
 
-function openingMove(game) {
+function openingMove(game, lines = OPENINGS) {
   const played = game.history();
-  const next = OPENINGS.filter(line => line.length > played.length &&
+  const next = lines.filter(line => line.length > played.length &&
     played.every((san, i) => line[i] === san)).map(line => line[played.length]);
   if (!next.length) return null;
   const san = pick(next);
@@ -120,6 +120,11 @@ function chooseMove(botId, moves, timeLeft, fen, rating) {
   }
   if (bot.casual) return { move: casualMove(game, moves, bot.casual, fen) };
 
+  // The strongest bots follow a book of sound main lines for the first moves (standard chess, usual start)
+  if ((bot.id === 'hard' || bot.id === 'max') && !fen && moves.length < 16) {
+    const book = openingMove(game, REPERTOIRE);
+    if (book) return { move: uci(book) };
+  }
   const limit = { ...bot.search };
   // Do not lose on time in fast games
   if (timeLeft && limit.milliseconds) limit.milliseconds = Math.max(50, Math.min(limit.milliseconds, timeLeft * 30));
@@ -221,6 +226,17 @@ onmessage = async ({ data }) => {
       await ready;
       const found = search(data.moves, { nodes: data.nodes }, data.fen);
       postMessage({ id: data.id, score: found.score, best: found.move });
+      return;
+    }
+    if (data.lines) { // the best few moves, each found by ruling out the ones before it
+      await ready;
+      const found = [], avoid = [];
+      for (let i = 0; i < data.count; i++) {
+        const next = search(data.moves, { nodes: data.nodes }, data.fen, avoid);
+        if (next.move === 'none' || avoid.includes(next.move)) break;
+        found.push(next); avoid.push(next.move);
+      }
+      postMessage({ id: data.id, lines: found });
       return;
     }
     if (data.generate) {

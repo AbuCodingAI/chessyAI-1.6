@@ -63,6 +63,22 @@ export function adapt(score) {
 
 export const botById = id => BOTS.find(bot => bot.id === id);
 
+// What the strongest bots (Hard and Chessy 1.6) play from the book: sound main lines, with a
+// choice of replies instead of the same one every time. Black answers 1.d4, 1.c4 and 1.Nf3 with
+// ...d5 or ...e6 setups and 1.e4 with ...e5 or ...c5 (no early ...Nf6 shuffles).
+export const REPERTOIRE = [
+  // White: 1.e4 and 1.d4
+  'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3', 'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5',
+  'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6', 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7',
+  'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6', 'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6 Bc4 O-O',
+  'e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7', 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7',
+  'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6', 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4',
+  'd4 d5 c4 e6 Nf3 Nf6 g3 Be7 Bg2 O-O O-O dxc4 Qc2 a6', 'd4 d5 Nf3 Nf6 c4 e6 Nc3 Be7 Bf4 O-O e3 c5',
+  'd4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 Nc6 Nbd2 Bd6', 'c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6',
+  'c4 e5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6', 'c4 c5 Nf3 Nf6 Nc3 e6 g3 b6 Bg2 Bb7', 'Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O',
+  'Nf3 d5 d4 Nf6 c4 e6 Nc3 Be7 Bf4 O-O e3 c5',
+].map(line => line.split(' '));
+
 // Common openings, followed by bots marked `book` while the game does
 export const OPENINGS = [
   'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6', 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6',

@@ -61,6 +61,12 @@ export async function generatePosition({ target, color }) {
   return (await ask({ generate: true, target, color })).position;
 }
 
+// The best few moves in a position, [{ move, score }] best first (score for the side to move)
+export async function topLines({ fen, moves, count = 3, nodes = 120000 }) {
+  const lines = (await ask({ lines: true, fen, moves, count, nodes })).lines;
+  return lines.sort((a, b) => b.score - a.score); // a shallow search can order them slightly wrong
+}
+
 // The engine's best move and score (for the side to move) after `moves` from `fen`
 export async function evaluate({ fen, moves, nodes = 250000 }) {
   const { score, best } = await ask({ evaluate: true, fen, moves, nodes });

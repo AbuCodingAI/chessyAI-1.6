@@ -490,6 +490,30 @@ console.log('seek times ok');
   console.log('captured ok');
 }
 
+// the book of the strongest bots: every line is legal, and Black does not answer 1.d4, 1.c4 or 1.Nf3 with ...Nf6
+{
+  const { REPERTOIRE } = await loadSite('bots.js');
+  for (const line of REPERTOIRE) {
+    const g = new Chess();
+    for (const san of line) assert.ok(g.move(san), `${line.join(' ')}: ${san} is illegal`);
+    if (line[0] !== 'e4') assert.notEqual(line[1], 'Nf6', `${line.join(' ')} answers with Nf6 at once`);
+  }
+  assert.ok(REPERTOIRE.length >= 15);
+  console.log('repertoire ok');
+}
+
+// the variants have a FEN too (the board uses it to know when a position changed)
+{
+  const { VariantGame } = await loadSite('variants/rules.js');
+  assert.equal(new VariantGame('antichess').fen(), 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1');
+  const zh = new VariantGame('crazyhouse');
+  assert.equal(zh.fen(), 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1');
+  for (const san of ['e4', 'd5', 'exd5']) zh.moveSan(san);
+  assert.match(zh.fen(), /\[P\] b KQkq - 0 2$/); // White holds the captured pawn
+  assert.equal(new VariantGame('threecheck').fen(), 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 1');
+  console.log('variant fen ok');
+}
+
 // Explaining the better move
 {
   const { explainMove } = await loadSite('tactics.js');

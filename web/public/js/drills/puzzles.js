@@ -51,13 +51,15 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).pad
 const rush = {
   id: 'rush', icon: '🚀', title: 'Puzzle rush', group: 'Tactics',
   summary: 'Solve as many as you can. They get harder; three mistakes end the run.',
-  best: stats => `Best: ${Math.max(stats['rush-180'] ?? 0, stats['rush-300'] ?? 0, stats['rush-0'] ?? 0)}`,
+  best: stats => `Best: ${Math.max(stats['rush-180'] ?? 0, stats['rush-300'] ?? 0, stats['rush-0'] ?? 0, stats['rush-storm'] ?? 0)}`,
   start(ui, data) {
     const board = ui.board();
     let run = null;
-    const selects = ui.selects([{ id: 'mode', label: 'Mode', options: [[180, '3 minutes'], [300, '5 minutes'], [0, 'No clock']], onChange: () => ready() }]);
-    const show = () => ui.stats([['Solved', run?.solved ?? 0], ['Mistakes', `${run?.misses ?? 0}/3`],
+    const selects = ui.selects([{ id: 'mode', label: 'Mode', options: [[180, '3 minutes'], [300, '5 minutes'], [0, 'No clock'], ['storm', 'Storm: 3 minutes, combos add time, a miss costs 10 s']], onChange: () => ready() }]);
+    const show = () => ui.stats([['Solved', run?.solved ?? 0], run?.storm ? ['Combo', run.combo] : ['Mistakes', `${run?.misses ?? 0}/3`],
       [run?.limit === 0 ? 'Time' : 'Left', run ? clock(run.limit ? run.left : run.used) : '–'], ['Best', ui.best(`rush-${selects.mode.value}`)]]);
+    // Storm: a streak of correct answers earns time: 5 in a row +3 s, 12 +5 s, 20 +7 s, 30 +10 s
+    const COMBO_BONUS = { 5: 3, 12: 5, 20: 7, 30: 10 };
     function ready() {
       run?.puzzle?.stop();
       run = null;
@@ -68,12 +70,13 @@ const rush = {
       show();
     }
     function begin() {
-      const limit = Number(selects.mode.value);
+      const storm = selects.mode.value === 'storm';
+      const limit = storm ? 180 : Number(selects.mode.value);
       // one puzzle from each step up the ladder, easiest first
       const size = 12;
       const ladder = [];
       for (let i = 0; i + size <= data.tactics.length; i += size) ladder.push(pick(data.tactics.slice(i, i + size)));
-      run = { limit, left: limit, used: 0, solved: 0, misses: 0, ladder, at: 0, over: false };
+      run = { limit, left: limit, used: 0, solved: 0, misses: 0, ladder, at: 0, over: false, storm, combo: 0 };
       ui.buttons([{ label: 'Stop', onClick: () => finish('Run stopped.') }]);
       nextPuzzle();
     }
@@ -85,9 +88,18 @@ const rush = {
       now.puzzle = runPuzzle(ui, board, puzzle, solved => {
         if (now !== run || now.over) return;
         if (solved) now.solved++; else now.misses++;
-        ui.say(solved ? 'Solved!' : 'Wrong. The arrow shows the move.', !solved);
+        let note = solved ? 'Solved!' : 'Wrong. The arrow shows the move.';
+        if (now.storm) {
+          if (solved) {
+            now.combo++;
+            const bonus = COMBO_BONUS[now.combo];
+            if (bonus) { now.left += bonus; note += ` Combo ${now.combo}: +${bonus} s!`; }
+          } else { now.combo = 0; now.left -= 10; note += ' -10 s.'; }
+        }
+        ui.say(note, !solved);
         show();
-        if (now.misses >= 3) return finish('Three mistakes.');
+        if (!now.storm && now.misses >= 3) return finish('Three mistakes.');
+        if (now.storm && now.left <= 0) return finish("Time's up.");
         ui.later(solved ? 500 : 1400, () => now === run && nextPuzzle());
       });
       ui.status(`${sideName(now.puzzle.solver)} to move · rating ${puzzle.rating}`);
@@ -97,8 +109,9 @@ const rush = {
       if (!run || run.over) return;
       run.over = true;
       run.puzzle?.stop();
-      const record = ui.record(`rush-${run.limit}`, run.solved);
-      const runs = ui.log(`rush-runs-${run.limit}`, run.solved);
+      const key = run.storm ? 'storm' : run.limit;
+      const record = ui.record(`rush-${key}`, run.solved);
+      const runs = ui.log(`rush-runs-${key}`, run.solved);
       ui.status('Run over');
       ui.say(`${reason} You solved ${run.solved}.${record ? ' A new best! 🎉' : ''} Your last runs: ${runs.join(', ')}.`);
       ui.buttons([{ label: 'Again', primary: true, onClick: begin }]);

@@ -629,3 +629,37 @@ body[data-skin="aero"] :is(.stat, .achievement, .lesson-card) { backdrop-filter:
 body.glossy { --lg-drop: 0 4px 14px rgb(20 40 90 / .14); }
 body.glossy button { transition: background .15s, transform .12s; }
 body.glassboard .board { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+/* Review: tablebase, masters and engine lines for the position shown */
+.lookup { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; font-size: .9rem; }
+.lookup[hidden], .lookup [hidden] { display: none; }
+.lookup-line { margin: 0; font-weight: 600; }
+.lookup-moves, .lookup-lines { margin: .2rem 0 0; padding-left: 1.2rem; }
+
+/* Blindfold: the pieces are hidden (press and hold on the board to peek) */
+body.blindfold .board .piece { opacity: 0; transition: opacity .15s; }
+body.blindfold .board:active .piece { opacity: 1; }
+
+/* Reduce effects: no blur, no animation, no heavy shadows */
+body.lite *, body.lite *::before, body.lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  transition: none !important; animation: none !important; }
+body.lite[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .achievement, dialog, .toast, .modeswitch, .result-box) { background: var(--surface, #fff); box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+body.lite.dark[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .achievement, dialog, .toast, .modeswitch, .result-box) { background: #1b2740; }
+body.lite.glossy button:not(.link, .square) { box-shadow: none; }
+
+/* Touch screens: larger targets */
+@media (pointer: coarse) {
+  button, select, input:not([type="checkbox"], [type="range"]), nav a, .modeswitch a { min-height: 44px; }
+  .toggle input[type="checkbox"] { width: 1.4rem; height: 1.4rem; }
+  .ply { min-height: 38px; padding-inline: .5rem; }
+}
+
+/* Board editor */
+#editor-board { width: 100%; aspect-ratio: 1; }
+#editor-board .square { border: 0; border-radius: 0; padding: 0; }
+.palette { display: grid; grid-template-columns: repeat(13, 1fr); gap: .2rem; margin-top: .6rem; }
+.palette button.tool { padding: .2rem; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; border-radius: 12px !important; }
+.palette button.tool img { width: 100%; height: 100%; }
+.palette button.tool[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.castling { display: grid; grid-template-columns: 1fr 1fr; gap: .1rem .6rem; margin: .4rem 0; }
+#editor-fen { width: 100%; font-family: ui-monospace, monospace; font-size: .8rem; }

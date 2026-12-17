@@ -72,6 +72,11 @@ def main():
     parser.add_argument("--threads", type=int, default=12)
     parser.add_argument("--match-games", type=int, default=800)
     parser.add_argument("--match-nodes", type=int, default=20000)
+    parser.add_argument("--positions", default="",
+                        help="a file of FENs (one per line): part of the self-play games start from these, "
+                             "see tools/master_positions.py")
+    parser.add_argument("--positions-share", type=float, default=0.3,
+                        help="share of the games that start from --positions")
     parser.add_argument("--gate", type=float, default=0.51,
                         help="match score a new network needs to replace the current one")
     args = parser.parse_args()
@@ -96,10 +101,12 @@ def main():
         if not finished.exists():
             data.unlink(missing_ok=True)  # drop a partial file from an interrupted run
             config = work / f"gen{generation}-play.json"
-            config.write_text(json.dumps({
-                "numGames": args.games, "selfPlayNetwork": best,
-                "selfPlayNodes": args.nodes, "threads": args.threads,
-                "blunderRate": args.blunder_rate, "dataPath": str(data)}, indent=2))
+            play = {"numGames": args.games, "selfPlayNetwork": best,
+                    "selfPlayNodes": args.nodes, "threads": args.threads,
+                    "blunderRate": args.blunder_rate, "dataPath": str(data)}
+            if args.positions:
+                play.update({"positionsFile": str(Path(args.positions).resolve()), "positionsShare": args.positions_share})
+            config.write_text(json.dumps(play, indent=2))
             log(f"generation {generation}: self-play with {Path(best).name}")
             run([args.engine, "--generate-data", str(config)], work / f"gen{generation}-play.log")
             finished.touch()
