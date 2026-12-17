@@ -476,6 +476,20 @@ console.log('trainers ok');
 }
 console.log('seek times ok');
 
+// captured pieces beside the names in live games
+{
+  const { capturedNotes } = await loadSite('material.js');
+  const g = new Chess();
+  for (const m of ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qxg2']) g.move(m);
+  const fromMoves = capturedNotes(g, { history: g.history({ verbose: true }) });
+  assert.equal(fromMoves.w, '♟︎');        // White took one pawn: no lead
+  assert.equal(fromMoves.b, '♟︎♟︎ +1');    // Black took two
+  assert.deepEqual(capturedNotes(new Chess()), { w: '', b: '' });
+  const winning = new Chess('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 1'); // White has no knight on g1
+  assert.equal(capturedNotes(winning).b, '♞ +3');
+  console.log('captured ok');
+}
+
 // Explaining the better move
 {
   const { explainMove } = await loadSite('tactics.js');

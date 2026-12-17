@@ -9,6 +9,7 @@ import { gameFromFen } from './fen-game.js';
 import { plainCastling } from './pgn.js';
 import * as lichess from './lichess.js';
 import { notifyTurn } from './modes.js';
+import { capturedNotes } from './material.js';
 import { pending, sound, settings } from './store.js';
 import { celebrate, showResult } from './result.js';
 
@@ -106,6 +107,15 @@ function say(id, text, bad = false) {
 }
 
 function setPlayer(side, text) { $(`live-${side}-name`).textContent = text; }
+
+// Captured pieces and the material lead beside each name (not in crazyhouse, which has pockets, nor antichess)
+function showCaptured(game, orientation, history) {
+  const show = settings.showCaptured && game.board && !['crazyhouse', 'antichess'].includes(game.variant ?? 'standard');
+  let notes = { w: '', b: '' };
+  if (show) try { notes = capturedNotes(game, { history }); } catch { /* a position this cannot count */ }
+  $('live-bottom-note').textContent = notes[orientation];
+  $('live-top-note').textContent = notes[orientation === 'w' ? 'b' : 'w'];
+}
 const describe = player => player ? `${player.title ? `${player.title} ` : ''}${player.name ?? player.user?.name ?? player.id ?? 'Anonymous'}${player.rating ? ` (${player.rating}${player.provisional ? '?' : ''})` : ''}` : '';
 
 function formatClock(ms) {
@@ -236,7 +246,7 @@ function drawWatch() {
   board.show({ game, orientation, movable: null, lastMove: marked });
   setPlayer('bottom', orientation === 'w' ? watching.white : watching.black);
   setPlayer('top', orientation === 'w' ? watching.black : watching.white);
-  $('live-top-note').textContent = $('live-bottom-note').textContent = '';
+  showCaptured(game, orientation);
   for (const side of ['top', 'bottom']) {
     const color = (side === 'bottom') === (orientation === 'w') ? 'w' : 'b';
     const holder = $(`live-${side}-pocket`);
@@ -553,6 +563,7 @@ function drawPlay() {
     lastMove: last ? { from: last.from, to: last.to } : null, alwaysAsk: live.variant === 'antichess',
     premove: !live.over && live.variant === 'standard' ? live.color : null, premoveSet: live.premove ?? null,
   });
+  showCaptured(game, live.orientation, moves);
   $('play-controls').hidden = live.over;
   $('play-over').hidden = !live.over;
   $('play-open').hidden = false;
