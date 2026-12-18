@@ -9,6 +9,9 @@
         "test": "node test/site.test.mjs",
         "mock-lichess": "node test/mock-lichess.mjs"
     },
+    "engines": {
+        "node": ">=20"
+    },
     "keywords": [
         "chess",
         "multiplayer",

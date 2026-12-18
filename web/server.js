@@ -12,6 +12,9 @@ const app = express();
 const server = http.createServer(app);
 const io = socketIO(server, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 
+// Render asks this to know the new version is up before it sends visitors to it
+app.get('/healthz', (req, res) => res.type('text/plain').send('ok'));
+
 // Only public/ is served: the server's own files stay private
 app.use(express.static(path.join(__dirname, 'public')));
 // require.resolve finds the library wherever npm put it
