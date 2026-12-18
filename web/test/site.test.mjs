@@ -111,6 +111,18 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.equal(kind(mating, 'd5g8', MATE - 3, { lost: 0 }), 'best');                    // no sacrifice
   assert.equal(kind(mating, 'd5g8', MATE - 3, { sacrifice: true, lost: 9, mate: true }), 'best');
   assert.equal(kind(view(900, 'd5g8', 850), 'd5g8', 900, { sacrifice: true }), 'brilliant'); // the top move keeps the advantage
+  // brilliant moves get exponentially harder with the player's rating
+  const edge = view(800, 'a1a2', 300);
+  const brilliantAt = (rating, lost = 3) => kind(edge, 'a1a2', 800, { sacrifice: true, lost, rating });
+  assert.equal(brilliantAt(600), 'brilliant');
+  assert.equal(brilliantAt(1500), 'brilliant');
+  assert.equal(brilliantAt(2800), 'great');          // the same sacrifice is not enough for a master
+  assert.equal(brilliantAt(2800, 6), 'great');       // the lead over the next move is what is missing, not material
+  assert.equal(kind(view(0, 'a1a2', -430), 'a1a2', 0, { sacrifice: true, lost: 2, rating: 2800 }), 'great'); // too little given up for a master: only a great move
+  assert.equal(kind(view(0, 'a1a2', -900), 'a1a2', 0, { sacrifice: true, lost: 5, rating: 2800 }), 'brilliant'); // a huge lead and a piece and a pawn
+  const strictAt = analysis.strictness;
+  assert.ok(strictAt(600) === 0 && strictAt(3000) === 1);
+  assert.ok(strictAt(2500) - strictAt(2000) > 2 * (strictAt(2000) - strictAt(1500))); // exponential: the steps get bigger
   assert.equal(kind(view(0, 'h5h7', -60), 'h5h7', 0, { sacrifice: true }), 'brilliant'); // the top move: other moves need not be bad
   assert.equal(kind(view(0, 'h5h7', -60), 'h5h7', 0, {}), 'best'); // without the sacrifice it is just best
   assert.equal(kind(view(0, 'h5h7', -60), 'a1a2', -15, { sacrifice: true }), 'brilliant'); // within 0.2 of the top move
@@ -213,6 +225,19 @@ console.log('grading ok');
     notes: [{ kind: 'best' }, { kind: 'blunder' }, { kind: 'brilliant' }, { kind: 'good' }], evals: ['0.30', '2.10', '2.20', '2.00'], bests: ['e4', 'd5', 'Nf3', 'Nc6'] });
   assert.match(pgn, /1\. e4 \{\[%eval 0\.30\]\} 1\.\.\. e5 \$4 \{\[%eval 2\.10\] Blunder\. Best was d5\.\}/);
   assert.deepEqual(parsePgn(pgn).sans, ['e4', 'e5', 'Nf3', 'Nc6']); // and it can still be read back
+  // the backup reminder: quiet for little data, loud for a lot that was never saved or has grown since
+  const { backupReminder, dataSize } = await loadSite('data.js');
+  const mem = values => ({ getItem: key => values[key] ?? null });
+  const day = n => new Date(Date.UTC(2026, 0, 1 + n));
+  const big = 'x'.repeat(40000);
+  assert.equal(backupReminder(mem({ chessReviews: 'xx' }), day(0)), null);
+  assert.match(backupReminder(mem({ chessReviews: big }), day(0)), /not saved a backup/);
+  const saved = { chessReviews: big, chessBackup: JSON.stringify({ at: day(0).toISOString(), size: dataSize(mem({ chessReviews: big })) }) };
+  assert.equal(backupReminder(mem(saved), day(30)), null); // nothing new since
+  const grown = { ...saved, chessHistory: 'y'.repeat(25000) };
+  assert.equal(backupReminder(mem(grown), day(3)), null);  // too soon
+  assert.match(backupReminder(mem(grown), day(10)), /10 days ago/);
+  assert.equal(backupReminder(mem({ ...grown, chessBackup: JSON.stringify({ ...JSON.parse(grown.chessBackup), snoozed: day(15).toISOString() }) }), day(10)), null); // snoozed
   console.log('data ok');
 }
 

@@ -3,7 +3,7 @@ import { Chess } from '/vendor/chess.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
 import { replay } from './pgn.js';
-import { annotate, winPercent } from './analysis.js';
+import { ratingFrom, annotate, winPercent } from './analysis.js';
 import { moveFacts, moveExtras } from './tactics.js';
 import { loadOpenings, theory } from './openings.js';
 import { reviews, saveReviews } from './store.js';
@@ -43,7 +43,7 @@ async function gradeOne(record) {
     if (winPercent(items[i].score) - winPercent(-items[i + 1].score) >= 10) {
       sacrifices = { missedSacrifice: bestIsSacrifice(game, items, cache, i), allowedSacrifice: bestIsSacrifice(game, items, cache, i + 1) };
     }
-    return { ...known, forced: known.legalCount === 1, book: !!book?.flags[i], ...sacrifices };
+    return { ...known, rating: ratingFrom(record.headers, game.moves[i]?.color), forced: known.legalCount === 1, book: !!book?.flags[i], ...sacrifices };
   };
   const notes = annotate(items, game.moves, game.moves.map((_, i) => factsFor(i)));
   const extras = moveExtras(game, items, notes, record.clocks);

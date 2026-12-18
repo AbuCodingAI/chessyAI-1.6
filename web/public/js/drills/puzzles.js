@@ -212,6 +212,7 @@ async function cost(fen, uci) {
   return { loss: Math.max(0, winPercent(best.score) - winPercent(-after.score)), best: best.best };
 }
 
+const QUIET_LOSS = 12; // points of winning chance a quiet move may give up and still count as keeping the position
 const sanOf = (fen, uci) => new Chess(fen).move(parts(uci)).san;
 
 const bluffs = {
@@ -265,9 +266,11 @@ const bluffs = {
           ui.status('Checking…');
           const { loss, best } = await cost(item.fen, uci);
           if (mine !== round || !ui.alive()) return;
-          const better = loss > 6 && best !== uci ? ` ${sanOf(item.fen, best)} was better.` : '';
-          if (improving) done(loss <= 6, loss <= 6 ? 'A good quiet move.' : `That loses ground.${better}`);
-          else done(false, `There was no tactic here${loss > 6 ? `, and that move gives ground away.${better}` : '. Your move was fine, but press “No tactic” next time.'}`);
+          // The position is level: a move that keeps it level is fine. Only a move that gives a good part of it away is not.
+          const kept = loss <= QUIET_LOSS;
+          const better = loss > 3 && best !== uci ? ` ${sanOf(item.fen, best)} was better.` : '';
+          if (improving) done(kept, kept ? `A good quiet move.${better}` : `That loses ground.${better}`);
+          else done(kept, kept ? `There was no tactic here, and you kept the position sound.${better}` : `There was no tactic here, and that move gives ground away.${better}`);
         };
         board.show({ game, orientation: side, movable: side });
       }

@@ -5,7 +5,7 @@ import { Board } from './board.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
 import { parsePgn, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
-import { annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
+import { ratingFrom, annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts, explainMove, moveExtras } from './tactics.js';
 import { loadOpenings, theory, bookMoves } from './openings.js';
 import { history as savedGames, pending, reviews, saveReviews, markActive, sound } from './store.js';
@@ -237,7 +237,7 @@ function prepare(current) {
 // Everything known about move i that the grading needs
 function factsFor(i) {
   const known = review.facts?.[i] ?? {};
-  return { ...known, forced: known.legalCount === 1, book: !!review.theory?.flags[i], ...sacrificesAround(i) };
+  return { ...known, rating: ratingFrom(review.headers, review.game.moves[i]?.color), forced: known.legalCount === 1, book: !!review.theory?.flags[i], ...sacrificesAround(i) };
 }
 
 // Is the engine's best move in position i (after i moves) a sacrifice? Missing one, or walking into one,
@@ -518,7 +518,7 @@ function gradeOf(branch, index) {
   const start = boardAt(branch, index).fen(), end = boardAt(branch, index + 1).fen();
   const move = branch.moves[index];
   const facts = moveFacts([start, end], [move])[0];
-  return classify(move, before, after, { ...facts, forced: facts.legalCount === 1 });
+  return classify(move, before, after, { ...facts, rating: ratingFrom(review?.headers, move.color), forced: facts.legalCount === 1 });
 }
 
 function playBest() {

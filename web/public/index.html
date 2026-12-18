@@ -118,6 +118,10 @@
         <aside class="panel" id="lichess-card">
           <h2>Play on Lichess</h2>
           <p class="signed" id="hub-signed" hidden>Signed in as <strong id="hub-name"></strong> <button class="link" id="hub-logout" type="button">Log out</button></p>
+          <div class="notice" id="backup-notice" hidden>
+            <strong id="backup-text"></strong>
+            <div class="buttons"><button class="primary" id="backup-save" type="button">Save a backup</button><button id="backup-later" type="button">Remind me in a week</button></div>
+          </div>
           <div class="notice" id="hub-return" hidden>
             <strong>Your Lichess game is still going</strong>
             <div class="buttons"><a class="button primary" href="#live">Return to it</a></div>
@@ -682,6 +686,7 @@
           <p class="muted">Your profile, ratings, history, reviews and settings live in this browser. Save them to a file as a backup, or to move to another browser or computer. Your Lichess login is never included.</p>
           <div class="buttons"><button id="data-export">Export my data</button><button id="data-import">Import from a file…</button></div>
           <input type="file" id="data-file" accept="application/json,.json" hidden>
+          <p class="feedback" id="data-reminder" aria-live="polite"></p>
           <p class="feedback" id="data-message" aria-live="polite"></p>
         </div>
         <div class="card">

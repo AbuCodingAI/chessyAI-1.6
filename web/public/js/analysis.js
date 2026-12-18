@@ -38,6 +38,22 @@ const INTERESTING_LOSS = 10;  // and gives up less than this compared with the b
 const MISSED_BEST = 75;   // winning chance of the move that was missed (a clear advantage)
 const MISSED_STILL = 40;  // and what the move played still holds: the game was not thrown away
 
+// How hard a brilliant move should be to earn, from 0 (a beginner) to 1 (a master): grows exponentially
+// with the player's rating, so each step up asks for far more than the one before. Unknown ratings
+// count as 1500.
+export const DEFAULT_RATING = 1500;
+const STRICT_BASE = 4; // the bigger, the more the strictness is held back until the highest ratings
+// The rating of the player who made a move, from a game's PGN headers (undefined when unknown)
+export function ratingFrom(headers, color) {
+  const value = Number(headers?.[color === 'w' || color === 'white' ? 'WhiteElo' : 'BlackElo']);
+  return value > 0 ? value : undefined;
+}
+
+export function strictness(rating) {
+  const x = clamp(((rating || DEFAULT_RATING) - 600) / 2200, 0, 1);
+  return (Math.exp(STRICT_BASE * x) - 1) / (Math.exp(STRICT_BASE) - 1);
+}
+
 // Centipawns, from the side to move's point of view; mate scores are 32000 - plies
 export const isMate = score => Math.abs(score) >= MATE - 300;
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
@@ -100,9 +116,15 @@ export function classify(move, before, after, facts = {}) {
   // Material given up on purpose, with the advantage kept (the position is not already lost)
   // In a position that is level (a draw by stalemate or perpetual, say) the sacrifice has to be
   // clearly better than the alternatives, or any equal trade that happens to give up a piece would count
+  // The better the player, the more a brilliant move has to be: a lead over the next best move
+  // (up to 30 points of winning chance, from about 1000 up), more material given up (up to a piece and a pawn),
+  // and a play that is closer to the top move. A low-rated player gets all of it for free.
+  const strict = strictness(facts.rating);
   const level = wpBest < 60;
-  const unique = wpSecond === null || wpBest - wpSecond >= 5;
-  const daring = !!(facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && (!level || unique);
+  const gap = wpSecond === null ? 100 : wpBest - wpSecond;
+  const unique = gap >= Math.max(level ? 5 : 0, 30 * Math.max(0, strict - 0.1) / 0.9);
+  const enough = facts.underpromotion || facts.lost === undefined || facts.lost >= 2 + 2 * strict;
+  const daring = !!(facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && unique && enough;
   if (facts.book) kind = 'book';
   else if (facts.forced) kind = 'forced';
   else if (isBest) {
@@ -110,7 +132,7 @@ export function classify(move, before, after, facts = {}) {
     if (daring) kind = 'brilliant';
     else if (onlyMove) kind = 'great';
     else kind = 'best';
-  } else if (daring && !isMate(bestScore) && !isMate(played) && cp <= EXCELLENT_CP && loss < 5) {
+  } else if (daring && !isMate(bestScore) && !isMate(played) && cp <= EXCELLENT_CP * (1.5 - strict) && loss < 5 * (1.5 - strict)) {
     kind = 'brilliant'; // a sacrifice as good as the top move, give or take 0.2
   } else if ((facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && winPercent(played) >= INTERESTING_STILL && loss < INTERESTING_LOSS) {
     // A sacrifice that was not the best move, like mate in 4 instead of mate in 2, or +8 instead of +31,

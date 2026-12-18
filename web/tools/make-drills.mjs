@@ -14,27 +14,7 @@ import { loadSite } from '../test/load-site.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { moveFacts, isQuiet } = await loadSite('tactics.js');
 
-// ---------- the engine ----------
-let wasm;
-const view = () => new DataView(wasm.memory.buffer);
-const system = new Proxy({
-  clock_time_get: (c, p, at) => { view().setBigUint64(at, BigInt(Date.now()) * 1000000n, true); return 0; },
-  environ_sizes_get: (count, size) => { view().setUint32(count, 0, true); view().setUint32(size, 0, true); return 0; },
-}, { get: (known, name) => known[name] || (() => 0) });
-({ instance: { exports: wasm } } = await WebAssembly.instantiate(
-  fs.readFileSync(path.join(root, 'public/engine/chessy.wasm')), { wasi_snapshot_preview1: system }));
-wasm._initialize?.();
-const buffer = () => new Uint8Array(wasm.memory.buffer, wasm.buffer_address(), 1 << 20);
-const network = fs.readFileSync(path.join(root, 'public/engine/chessy.nnue'));
-buffer().set(network);
-wasm.load_network(network.length);
-function search(fen, { moves = [], avoid = [], nodes = 25000 } = {}) {
-  const text = new TextEncoder().encode(`${fen}\n${moves.join(' ')}\n${avoid.join(' ')}`);
-  buffer().set(text);
-  const length = wasm.search_position(text.length, 0, nodes, 0);
-  const [move, score] = new TextDecoder().decode(buffer().slice(0, length)).split(' ');
-  return { move, score: Number(score) };
-}
+import { wasm, search } from './node-engine.mjs';
 
 const uciOf = m => m.from + m.to + (m.promotion || '');
 const parts = uci => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -80,6 +60,7 @@ console.log('tactics', tactics.length, 'mate patterns', Object.keys(mates).lengt
 const sacrifices = [];
 const count = verdict => sacrifices.filter(s => s.verdict === verdict).length;
 const WANTED = 40;
+const BLUFF_KEEPS = 40; // centipawns: if the sacrifice still leaves the mover ahead by more than this, it is not a bluff
 const started = Date.now();
 
 // Sound: a puzzle whose first move gives up material, and Chessy agrees it is best
@@ -123,7 +104,9 @@ for (const r of rows) {
   if (after.isGameOver()) continue;
   const score = -search(after.fen()).score;
   const loss = best.score - score;
-  const verdict = loss >= 250 ? 'bluff' : loss >= 60 && loss <= 220 && score >= -180 && !fact(fen, best.move).sacrifice ? 'unneeded' : null;
+  // A bluff has to throw the advantage away: a sacrifice that costs a lot against the best move but still
+  // leaves the side ahead is not a bluff (and is not "not needed" either, so it is left out)
+  const verdict = loss >= 250 && score <= BLUFF_KEEPS ? 'bluff' : loss >= 250 ? null : loss >= 60 && loss <= 220 && score >= -180 && !fact(fen, best.move).sacrifice ? 'unneeded' : null;
   if (verdict && count(verdict) < WANTED) {
     sacrifices.push({ fen, sac: uciOf(move), best: best.move, verdict });
     if (count(verdict) % 10 === 0) console.log(verdict, count(verdict), 'quiet', quiet.length);
