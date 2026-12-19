@@ -25,7 +25,18 @@ OPENINGS = {
     "queens-gambit-accepted": ("Queen's Gambit Accepted", "d4 d5 c4 dxc4"),
     "evans-gambit": ("Evans Gambit", "e4 e5 Nf3 Nc6 Bc4 Bc5 b4"),
     "modern-bc4-line": ("Modern Defence: 4.Bc4 Nf6 5.Qe2 Nc6 6.e5 Nxd4", "e4 g6 d4 Bg7 Nc3 d6 Bc4 Nf6 Qe2 Nc6 e5 Nxd4"),
+    # Added for the longer matches (use --openings all)
+    "giuoco-piano": ("Italian Game: Giuoco Piano", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3"),
+    "ruy-lopez": ("Ruy Lopez: Closed", "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7"),
+    "najdorf": ("Sicilian: Najdorf", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6"),
+    "caro-kann-advance": ("Caro-Kann: Advance", "e4 c6 d4 d5 e5 Bf5"),
+    "qgd": ("Queen's Gambit Declined", "d4 d5 c4 e6 Nc3 Nf6"),
+    "slav": ("Slav Defence", "d4 d5 c4 c6 Nf3 Nf6 Nc3"),
+    "kings-indian": ("King's Indian Defence", "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6"),
+    "nimzo-indian": ("Nimzo-Indian Defence", "d4 Nf6 c4 e6 Nc3 Bb4"),
+    "english": ("English Opening", "c4 e5 Nc3 Nf6 Nf3 Nc6"),
 }
+FIRST_THREE = ["queens-gambit-accepted", "evans-gambit", "modern-bc4-line"]
 
 
 def play(slug, name, sans, chessy_white, chessy, stockfish, args, out):
@@ -89,12 +100,17 @@ def main():
     parser.add_argument("--option2", action="append", default=[])
     parser.add_argument("--tc", default="600+0", help="seconds: base+increment")
     parser.add_argument("--out", default="data/opening-match")
+    parser.add_argument("--openings", choices=["three", "all"], default="three",
+                        help="the first three openings (6 games) or all twelve (24 games)")
+    parser.add_argument("--concurrency", type=int, default=0,
+                        help="games played at the same time (default: all of them); keep it below the number of "
+                             "cores, or the clocks run unfairly")
     args = parser.parse_args()
     base, _, increment = args.tc.partition("+")
     args.clock = (float(base), float(increment or 0))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    jobs = [(slug, name, sans, white) for slug, (name, sans) in OPENINGS.items() for white in (True, False)
+    jobs = [(slug, name, sans, white) for slug, (name, sans) in OPENINGS.items() if args.openings == "all" or slug in FIRST_THREE for white in (True, False)
             if not (out / f"{slug}-{'chessy-white' if white else 'chessy-black'}.pgn").exists()]
     created = []
 
@@ -108,7 +124,7 @@ def main():
         finally:
             chessy.close(); stockfish.close()
 
-    with ThreadPoolExecutor(max_workers=len(jobs) or 1) as pool:
+    with ThreadPoolExecutor(max_workers=args.concurrency or len(jobs) or 1) as pool:
         list(pool.map(run, jobs))
     print("DONE", flush=True)
 

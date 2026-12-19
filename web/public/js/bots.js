@@ -1,5 +1,6 @@
 // The opponents. `rating` is only given where it was measured (against
 // rating-limited Stockfish); games against those bots change your rating.
+// Chessy 1.6 itself is set to 3250 by hand: its 24-game match against Stockfish limited to 3190 scored 54%.
 // Plays: { search } = engine's best move, { casual } = see engine-worker.js.
 export const BOTS = [
   { id: 'noob', name: 'Noob', icon: '🐣', blurb: 'Just learning. Leaves pieces lying around.',
@@ -14,7 +15,7 @@ export const BOTS = [
     get rating() { return adaptiveRating(); }, casual: {} },
   { id: 'hard', name: 'Hard', icon: '🏆', blurb: 'Calculates much further. A serious test.',
     search: { nodes: 50000 } },
-  { id: 'max', name: 'Chessy 1.6', icon: '👑', blurb: 'Full strength. Good luck.',
+  { id: 'max', name: 'Chessy 1.6', icon: '👑', rating: 3250, blurb: 'Full strength. Good luck.',
     search: { milliseconds: 2000 } },
   { id: 'randy', name: 'Randy', icon: '🎲', fun: true, blurb: 'Every legal move is a great move.' },
   { id: 'chocker', name: 'Chocker', icon: '🤡', fun: true,

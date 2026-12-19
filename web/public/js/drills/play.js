@@ -50,7 +50,16 @@ export function playOut(ui, board, options, buttons = []) {
     ]);
   }
 
+  // How the time was spent, for the end of a game at a set pace
+  function paceSummary() {
+    const used = Object.entries(session.times ?? {}).filter(([index]) => +index < session.moves.length).map(([, seconds]) => seconds);
+    if (!options.pace || !used.length) return '';
+    const average = used.reduce((a, b) => a + b, 0) / used.length;
+    return ` Your moves took ${average.toFixed(1)} s on average, the slowest ${Math.max(...used).toFixed(1)} s, of ${options.pace} s allowed.`;
+  }
+
   function end(text, won) {
+    text += paceSummary();
     session.over = true;
     ui.status('Finished');
     ui.say(text, !won);
@@ -87,7 +96,10 @@ export function playOut(ui, board, options, buttons = []) {
     const played = game.move({ from: move.from, to: move.to, promotion: move.promotion });
     if (!played) return;
     const uci = played.from + played.to + (played.promotion || '');
+    // At a set pace: how long this move took (its clock started when it became your turn)
+    const used = options.pace && session.deadline ? Math.max(0, options.pace - (session.deadline - Date.now()) / 1000) : null;
     session.moves.push(uci);
+    if (used !== null) (session.times ??= {})[session.moves.length - 1] = used;
     session.busy = true;
     session.hint = null;
     sound(played.captured ? 'capture' : 'move');
@@ -111,6 +123,7 @@ export function playOut(ui, board, options, buttons = []) {
         text = `${LABELS[grade]}. Chessy would have played ${board2.move(parts(best.best)).san}.`;
         session.hint = parts(best.best);
       }
+      if (used !== null) text += ` (${used.toFixed(1)} s of ${options.pace} s)`;
       ui.say(text, ['inaccuracy', 'mistake', 'blunder'].includes(grade));
       if (over) { session.busy = false; judgeEnd(game); return; }
 
