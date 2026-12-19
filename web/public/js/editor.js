@@ -6,6 +6,7 @@ import * as tablebase from './tablebase.js';
 import { showScore } from './analysis.js';
 import { pending, settings } from './store.js';
 import { copyText } from './modes.js';
+import { addToStudy } from './study.js';
 
 const $ = id => document.getElementById(id);
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
@@ -143,6 +144,7 @@ export function initEditor() {
     $('editor-copy').textContent = (await copyText(editorFen())) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('editor-copy').textContent = 'Copy FEN'; }, 1500);
   };
+  $('editor-add-study').onclick = () => { if (!problem(editorFen())) addToStudy({ fen: editorFen(), title: 'Editor position' }); };
   $('editor-play').onclick = () => {
     pending.position = { fen: editorFen(), title: 'Your position', note: 'Play it out against Chessy. Chessy shows its best move after each of yours.' };
     location.hash = '#learn';

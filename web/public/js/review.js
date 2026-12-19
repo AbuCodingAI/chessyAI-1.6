@@ -1,21 +1,24 @@
 // The Review page: pick a game (Lichess, a pasted PGN, or one played here), have
 // the engine grade every move, and step through it.
+import { addToStudy } from './study.js';
+import { palette } from './palette.js';
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
-import { parsePgn, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
+import { parsePgn, splitGames, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
 import { ratingFrom, annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts, explainMove, moveExtras } from './tactics.js';
 import { loadOpenings, theory, bookMoves } from './openings.js';
-import { history as savedGames, pending, reviews, saveReviews, markActive, sound } from './store.js';
-import { compactReview } from './insights-data.js';
+import { history as savedGames, pending, reviews, saveReviews, markActive, sound, profile } from './store.js';
+import { compactReview, playerNames } from './insights-data.js';
+import { buildIndex, movesFrom } from './my-moves.js';
 import { copyText } from './modes.js';
 import * as tablebase from './tablebase.js';
 
 const $ = id => document.getElementById(id);
 const other = color => color === 'w' ? 'b' : 'w';
-const ARROW = '#15781b';
+
 
 let board;
 let review = null; // the game being looked at
@@ -43,6 +46,10 @@ export function initReview() {
     const fen = review?.game.fens?.[review.ply];
     $('review-copy-fen').textContent = fen && (await copyText(fen)) ? 'Copied!' : 'Could not copy';
     setTimeout(() => { $('review-copy-fen').textContent = 'Copy FEN'; }, 1500);
+  };
+  $('review-add-study').onclick = () => {
+    const fen = review?.game.fens?.[review.ply];
+    if (fen) addToStudy({ fen, title: `${review.headers?.White ?? ''} vs ${review.headers?.Black ?? ''}, move ${Math.ceil(review.ply / 2)}`.trim() });
   };
   $('review-copy-annotated').onclick = async () => {
     const graded = notes();
@@ -156,7 +163,31 @@ async function loadGameList() {
   }
 }
 
+// A Lichess study: its chapters are offered one by one (a link to one chapter opens that chapter)
+async function loadStudy(study) {
+  message('Loading the study…', false);
+  try {
+    const games = splitGames(await lichess.exportStudy(study.id, study.chapter));
+    if (!games.length) return message('That study has no chapters with moves in it.');
+    if (games.length === 1) return loadFromText(games[0].text);
+    message('', false);
+    const list = $('review-chapters');
+    list.replaceChildren(...games.map(game => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: game.title });
+      button.onclick = () => { list.hidden = true; loadFromText(game.text); };
+      const item = document.createElement('li');
+      item.append(button);
+      return item;
+    }));
+    list.hidden = false;
+  } catch (error) {
+    message(/does not know/.test(error.message) ? 'Lichess does not know that study, or it is private.' : error.message);
+  }
+}
+
 async function loadFromLichess(text) {
+  const study = lichess.studyIdFrom(text);
+  if (study) return loadStudy(study);
   const id = lichess.gameIdFrom(text);
   if (!id) return message('Paste a Lichess game link or its 8-letter ID.');
   message('Loading the game…', false);
@@ -170,9 +201,11 @@ async function loadFromLichess(text) {
   }
 }
 
-function loadFromPgn() {
+function loadFromPgn() { loadFromText($('review-pgn').value); }
+
+function loadFromText(text) {
   try {
-    const parsed = parsePgn($('review-pgn').value);
+    const parsed = parsePgn(text);
     if (!parsed.sans.length) return message('No moves found in that text.');
     const variant = variantOf(parsed.headers);
     if (!variant) return message(`The variant "${parsed.headers.Variant}" is not supported here.`);
@@ -548,7 +581,7 @@ function renderBranch() {
   const view = viewOf(lineTo(branch, branch.at));
   const last = branch.moves[branch.at - 1];
   const note = gradeOf(branch, branch.at - 1);
-  const arrows = view?.best && view.best !== 'none' ? [{ from: view.best.slice(0, 2), to: view.best.slice(2, 4), color: ARROW }] : [];
+  const arrows = view?.best && view.best !== 'none' ? [{ from: view.best.slice(0, 2), to: view.best.slice(2, 4), color: palette.good }] : [];
   board.show({
     game: position, orientation, movable: 'both', lastMove: { from: last.from, to: last.to }, arrows,
     badges: note ? [{ square: last.to, kind: note.kind, text: ICONS[note.kind], title: LABELS[note.kind] }] : [],
@@ -641,7 +674,7 @@ function render() {
 
   const item = review.items[ply];
   const quizzing = review.quiz && !review.quiz.done && !review.branch && ply === review.quiz.ply;
-  const arrow = item?.best && game.variant === 'standard' && !quizzing ? [{ from: item.best.slice(0, 2), to: item.best.slice(2, 4), color: ARROW }] : [];
+  const arrow = item?.best && game.variant === 'standard' && !quizzing ? [{ from: item.best.slice(0, 2), to: item.best.slice(2, 4), color: palette.good }] : [];
   const badge = here && graded[ply - 1] && !quizzing ? [{ square: here.to, kind: graded[ply - 1].kind, text: ICONS[graded[ply - 1].kind], title: LABELS[graded[ply - 1].kind] }] : [];
   review.graded = graded;
   if (!review.branch) board.show({
@@ -735,6 +768,7 @@ function lookup() {
     lines.busy = false;
     if (review && lines.fen === fen) lookup(); // draw it (or the button again)
   };
+  showMine(fen);
   const tbLine = $('lookup-tb'), masters = $('lookup-masters');
   tbLine.hidden = masters.hidden = true;
   if (tablebase.inTablebase(fen)) {
@@ -758,6 +792,25 @@ function lookup() {
       masters.hidden = false;
     }).catch(() => {});
   }
+}
+
+// "Your games from here": the moves you played from this position in the games you have reviewed
+let mineIndex = null, mineFor = -1;
+function showMine(fen) {
+  const box = $('lookup-mine');
+  if (mineFor !== reviews.length) { // rebuilt only when a game has been added
+    const names = playerNames(reviews);
+    const player = localStorage.getItem('chessInsightsPlayer') ?? [profile.lichess?.name, profile.username].find(n => names.includes(n));
+    mineIndex = player ? buildIndex(reviews, player) : null;
+    mineFor = reviews.length;
+  }
+  const moves = mineIndex ? movesFrom(mineIndex, fen) : [];
+  box.hidden = !moves.length;
+  if (!moves.length) return;
+  const rows = moves.slice(0, 5).map(m => Object.assign(document.createElement('li'),
+    { textContent: `${m.san}: ${m.n} game${m.n === 1 ? '' : 's'}, ${m.win} won, ${m.draw} drawn, ${m.loss} lost` }));
+  box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: 'You played here' }), Object.assign(document.createElement('ul'), { className: 'lookup-moves' }));
+  box.querySelector('ul').append(...rows);
 }
 
 const pawns = cp => (cp / 100).toFixed(1);

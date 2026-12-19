@@ -1,5 +1,6 @@
 // Puzzle drills: rush, a clock per move, mate patterns, "is there a tactic at
 // all?" and "is this sacrifice any good?"
+import { palette } from '../palette.js';
 import { Chess } from '/vendor/chess.js';
 import * as engine from '../engine.js';
 import { winPercent } from '../analysis.js';
@@ -7,7 +8,7 @@ import { sound, markActive } from '../store.js';
 import { playOut } from './play.js';
 
 const parts = uci => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-const RED = '#c0392b', GREEN = '#15781b';
+
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const sideName = color => color === 'w' ? 'White' : 'Black';
 
@@ -26,7 +27,7 @@ export function runPuzzle(ui, board, puzzle, onDone) {
   };
   const finish = solved => {
     over = true;
-    if (!solved) { arrows = [{ ...parts(puzzle.solution[step]), color: GREEN }]; sound('wrong'); }
+    if (!solved) { arrows = [{ ...parts(puzzle.solution[step]), color: palette.good }]; sound('wrong'); }
     show();
     if (solved) markActive('puzzle');
     onDone(solved);
@@ -244,7 +245,7 @@ const bluffs = {
       const noTactic = () => {
         if (answered || improving) return;
         if (tactic) {
-          board.show({ game, orientation: side, movable: null, arrows: [{ ...parts(item.solution[0]), color: GREEN }] });
+          board.show({ game, orientation: side, movable: null, arrows: [{ ...parts(item.solution[0]), color: palette.good }] });
           done(false, `There was a tactic: ${sanOf(item.fen, item.solution[0])}.`);
           return;
         }
@@ -298,7 +299,7 @@ const sacrifices = {
       const side = new Chess(item.fen).turn();
       const san = sanOf(item.fen, item.sac);
       board.onMove = () => {};
-      board.show({ game: new Chess(item.fen), orientation: side, movable: null, arrows: [{ ...parts(item.sac), color: RED }] });
+      board.show({ game: new Chess(item.fen), orientation: side, movable: null, arrows: [{ ...parts(item.sac), color: palette.bad }] });
       ui.status(`${sideName(side)} to move. What about ${san}?`);
       ui.say('');
       const answer = verdict => {
@@ -317,7 +318,7 @@ const sacrifices = {
         if (item.verdict === 'sound') {
           ui.buttons([{ label: 'Play it out', onClick: () => { current = playOut(ui, board, { fen: item.fen, color: side, moves: [item.sac], goal: 'hold' }, [onward]); } }, onward]);
         } else {
-          board.show({ game: new Chess(item.fen), orientation: side, movable: null, arrows: [{ ...parts(item.best), color: GREEN }] });
+          board.show({ game: new Chess(item.fen), orientation: side, movable: null, arrows: [{ ...parts(item.best), color: palette.good }] });
           ui.buttons([onward]);
         }
       };

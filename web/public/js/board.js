@@ -2,6 +2,8 @@
 // tapping or dragging (mouse and touch).
 import { settings } from './store.js';
 import { Chess } from '/vendor/chess.js';
+import { announce, speakSan } from './announce.js';
+import { palette } from './palette.js';
 
 const FILES = 'abcdefgh';
 const SYMBOLS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
@@ -64,7 +66,7 @@ function arrowLayer(arrows, orientation) {
 
 // The arrows a player draws: green with the right button, or red with Ctrl, yellow
 // with Alt, blue with Shift
-export const drawColor = event => event.shiftKey ? '#1f6fd1' : event.ctrlKey || event.metaKey ? '#c62828' : event.altKey ? '#e6a800' : '#15781b';
+export const drawColor = event => event.shiftKey ? '#1f6fd1' : event.ctrlKey || event.metaKey ? palette.bad : event.altKey ? '#e6a800' : palette.good;
 
 export class Board {
   // onMove(move) receives { from, to, promotion } for a legal move. In
@@ -72,6 +74,7 @@ export class Board {
   // onSelect(from) is called whenever the selection changes.
   constructor(element, onMove, onSelect) {
     this.element = element;
+    element._board = this; // so a text box beside the board can find it
     this.onMove = onMove;
     this.onSelect = onSelect;
     this.view = null;
@@ -101,6 +104,12 @@ export class Board {
     if (position !== this.drawnFor) this.drawn = [];
     this.drawnFor = position;
     this.render();
+    if (moved && settings.announceMoves !== false) {
+      try { // say the move for screen readers: the mover is the side that is not to move now
+        const san = view.game.history().at(-1);
+        if (san) announce(speakSan(san, view.game.turn() === 'w' ? 'b' : 'w'));
+      } catch { /* variants without a history say nothing */ }
+    }
     if (moved && settings.animations) this.animate(view.lastMove);
   }
 
@@ -132,6 +141,24 @@ export class Board {
       } catch { return []; }
     }
     return this.view.game.moves({ square: from, verbose: true });
+  }
+
+  // A move typed as text: "Nf3", "exd5", "O-O", "e2e4" or "e7e8q". Returns '' when played, else why not.
+  playText(text) {
+    const typed = text.trim().replace(/[+#!?]/g, '').replace(/0/g, 'O');
+    if (!typed) return 'Type a move, for example Nf3 or e2e4.';
+    if (!this.view?.game?.moves) return 'There is no game to move in.';
+    const moves = this.view.game.moves({ verbose: true });
+    const plain = move => move.san.replace(/[+#]/g, '');
+    const uci = move => move.from + move.to + (move.promotion || '');
+    let found = moves.filter(move => plain(move) === typed || uci(move) === typed.toLowerCase());
+    if (!found.length) found = moves.filter(move => plain(move).toLowerCase() === typed.toLowerCase()); // "nf3"
+    if (found.length > 1) return `More than one move fits "${text.trim()}". Add the file or rank, for example Nbd2.`;
+    if (!found.length) return `"${text.trim()}" is not a legal move here.`;
+    const move = found[0];
+    if (!this.canMove(move.from)) return 'It is not your turn to move that piece.';
+    this.deliver({ from: move.from, to: move.to, promotion: move.promotion });
+    return '';
   }
 
   render() {

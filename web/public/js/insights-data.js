@@ -32,7 +32,7 @@ export function compactReview({ game, headers, result, notes, items, opening, ex
   return {
     key: [headers.White, headers.Black, headers.Date, headers.UTCTime ?? '', sans.length, sans.slice(0, 6).join('')].join('|'),
     at: Date.now(), white: headers.White ?? '', black: headers.Black ?? '', date: headers.Date ?? '', result: result ?? '*',
-    opening: opening ?? headers.Opening ?? '', moves, mistakes,
+    opening: opening ?? headers.Opening ?? '', sans: sans.join(' '), moves, mistakes,
   };
 }
 

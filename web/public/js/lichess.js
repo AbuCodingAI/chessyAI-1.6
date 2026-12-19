@@ -152,6 +152,28 @@ export function gameIdFrom(text) {
   return match ? match[1] : null;
 }
 
+// Arenas that are on now or about to start: [{ id, name, minutes, clock, players, startsAt, started }]
+export async function arenas() {
+  const data = await get('/api/tournament');
+  const rows = [...(data.started ?? []).map(t => ({ ...t, started: true })), ...(data.created ?? []).map(t => ({ ...t, started: false }))];
+  return rows.filter(t => !t.variant || t.variant.key === 'standard').slice(0, 30).map(t => ({
+    id: t.id, name: t.fullName ?? t.name ?? 'Arena', minutes: t.minutes, clock: t.clock ? `${t.clock.limit / 60}+${t.clock.increment}` : '',
+    players: t.nbPlayers ?? 0, startsAt: t.startsAt, started: t.started,
+  }));
+}
+
+// A Lichess study link: { id, chapter } or null
+export function studyIdFrom(text) {
+  const match = /lichess\.org\/study\/([A-Za-z0-9]{8})(?:\/([A-Za-z0-9]{8}))?/.exec(text.trim());
+  return match ? { id: match[1], chapter: match[2] ?? null } : null;
+}
+// The chapters of a public study, as PGN text (one game for each chapter)
+export async function exportStudy(id, chapter) {
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) throw new LichessError('That is not a valid study.', 400);
+  const path = chapter && /^[A-Za-z0-9]{8}$/.test(chapter) ? `/api/study/${id}/${chapter}.pgn` : `/api/study/${id}.pgn`;
+  return (await request(path, { accept: 'application/x-chess-pgn' })).text();
+}
+
 export const tvChannels = () => get('/api/tv/channels');
 export const tvFeed = (channel, signal) => stream(channel === 'best' ? '/api/tv/feed' : `/api/tv/${encodeURIComponent(channel)}/feed`, { signal });
 export const watchGame = (id, signal) => stream(`/api/stream/game/${safeId(id)}`, { signal });

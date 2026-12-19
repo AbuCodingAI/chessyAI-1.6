@@ -1,11 +1,12 @@
 // Drills played out against Chessy from a given position. After each of your moves
 // Chessy shows what it would have played, and moves can be taken back.
+import { palette } from '../palette.js';
 import { Chess } from '/vendor/chess.js';
 import * as engine from '../engine.js';
 import { winPercent, LABELS } from '../analysis.js';
 import { sound } from '../store.js';
 
-const ARROW = '#15781b';
+
 const parts = uci => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
 const HOLD_MOVES = 12; // structure drills are judged after this many of your moves
 const DRAW_MOVES = 25;
@@ -35,7 +36,7 @@ export function playOut(ui, board, options, buttons = []) {
     const last = session.moves.at(-1);
     board.show({
       game, orientation: color, movable: mine ? color : null, lastMove: last ? parts(last) : null,
-      arrows: showBest && session.hint ? [{ ...session.hint, color: ARROW }] : [],
+      arrows: showBest && session.hint ? [{ ...session.hint, color: palette.good }] : [],
     });
     // At a set pace every move of yours has a time limit; the clock starts when it is your turn
     if (options.pace) {

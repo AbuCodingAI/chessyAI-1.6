@@ -572,3 +572,71 @@ console.log('seek times ok');
   assert.equal(mistakeTypes([record, { ...record, key: 'k2', at: 200 }], 'Me', { 'q-m': 150 }).find(t => t.id === 'q-m').since, 3); // and it came back
   assert.ok(trainingPlan(m, types).some(item => item.drill === 'mates'));
 }
+
+// Studies: positions with notes, shared as a link
+{
+  const study = await loadSite('study-data.js');
+  const db = { list: [], last: null };
+  const first = study.addEntry(db, { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', title: 'Start', note: 'Hello ☺' });
+  assert.equal(first.name, 'My study');                 // the first position makes a study
+  study.addEntry(db, { fen: '8/8/8/4k3/8/8/2Q5/4K3 w - - 0 1', title: 'Queen ending', note: '' });
+  assert.equal(db.list.length, 1);                      // and the next one goes in the same study
+  assert.equal(db.list[0].entries.length, 2);
+  assert.throws(() => study.addEntry(db, { fen: 'not a fen' }), /not a position/);
+  const link = study.encode(db.list[0]);
+  assert.match(link, /^[A-Za-z0-9_-]+$/);               // safe in an address
+  const back = study.decode(link);
+  assert.equal(back.name, 'My study');
+  assert.equal(back.entries[0].note, 'Hello ☺');        // notes with other alphabets survive
+  assert.equal(back.entries.length, 2);
+  assert.throws(() => study.decode('###'), /not a study/);
+  assert.throws(() => study.decode(study.encode({ name: 'x', entries: [{ fen: 'bad', title: '', note: '' }] })), /no positions/);
+  const shared = study.addShared(db, back);
+  assert.equal(db.list.length, 2);                      // a shared study is added, never merged or replaced
+  assert.notEqual(shared.id, db.list[0].id);
+  console.log('study ok');
+}
+
+// "You played here": your moves from a position, across the games you reviewed
+{
+  const { buildIndex, movesFrom } = await loadSite('my-moves.js');
+  const game = (white, black, result, sans) => ({ white, black, result, sans });
+  const records = [
+    game('Me', 'A', '1-0', 'e4 e5 Nf3 Nc6 Bb5'),
+    game('Me', 'B', '1-0', 'e4 c5 Nf3 d6 d4'),
+    game('Me', 'C', '0-1', 'e4 e5 Nf3 Nc6 Bc4'),
+    game('D', 'Me', '1-0', 'd4 d5 c4 e6'),
+    game('Me', 'E', '1/2-1/2', 'd4 Nf6'),
+    { white: 'Me', black: 'F', result: '1-0' },     // reviewed before the moves were kept: skipped
+    game('G', 'H', '1-0', 'e4 e5'),                 // not my game
+  ];
+  const index = buildIndex(records, 'Me');
+  const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  assert.deepEqual(movesFrom(index, start), [
+    { san: 'e4', n: 3, win: 2, draw: 0, loss: 1 },
+    { san: 'd4', n: 1, win: 0, draw: 1, loss: 0 },
+  ]);
+  // only my own moves count, not what the opponent replied
+  assert.equal(movesFrom(index, 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1').length, 0);
+  // the same position reached by another move order is the same position
+  const after = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
+  assert.deepEqual(movesFrom(index, after).map(m => [m.san, m.n]), [['Bb5', 1], ['Bc4', 1]]);
+  // as Black: the moves after White's
+  assert.equal(movesFrom(index, 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1')[0].san, 'd5');
+  console.log('my moves ok');
+}
+
+// Lichess studies and arenas: links, chapters
+{
+  const lichessApi = await loadSite('lichess.js');
+  assert.deepEqual(lichessApi.studyIdFrom('https://lichess.org/study/AbCdEfGh'), { id: 'AbCdEfGh', chapter: null });
+  assert.deepEqual(lichessApi.studyIdFrom('lichess.org/study/AbCdEfGh/12345678?x=1'), { id: 'AbCdEfGh', chapter: '12345678' });
+  assert.equal(lichessApi.studyIdFrom('https://lichess.org/q7ZvsdUF'), null);   // a game, not a study
+  const { splitGames, parsePgn } = await loadSite('pgn.js');
+  const two = '[Event "Study: One"]\n[ChapterName "Lucena"]\n\n1. e4 e5 *\n\n[Event "Study: Two"]\n\n1. d4 d5 2. c4 *\n';
+  const chapters = splitGames(two);
+  assert.deepEqual(chapters.map(c => c.title), ['Lucena', 'Study: Two']);
+  assert.deepEqual(parsePgn(chapters[1].text).sans, ['d4', 'd5', 'c4']);         // each chapter reads as its own game
+  assert.equal(splitGames('[Event "Only"]\n\n1. e4 *').length, 1);
+  console.log('study links ok');
+}

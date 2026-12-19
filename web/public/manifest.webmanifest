@@ -1,0 +1,13 @@
+{
+  "name": "Chessy",
+  "short_name": "Chessy",
+  "description": "Play chess against the Chessy engine, solve puzzles, and review your games.",
+  "start_url": "/#play",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f2ea",
+  "theme_color": "#4f7a32",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

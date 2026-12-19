@@ -11,7 +11,7 @@ function read(key, defaults) {
 }
 
 export const settings = read('chessSettings', {
-  soundEnabled: true, hintsEnabled: true, theme: 'classic', pieceStyle: 'classic', skin: 'aero', glossy: true, glassBoard: false, blindfold: false, reduceEffects: false, background: 'none', confetti: true,
+  soundEnabled: true, hintsEnabled: true, theme: 'classic', pieceStyle: 'classic', skin: 'aero', glossy: true, glassBoard: false, blindfold: false, reduceEffects: false, language: 'en', typedMoves: false, announceMoves: true, colorblind: false, background: 'none', confetti: true,
   darkMode: window.matchMedia?.('(prefers-color-scheme: dark)').matches || false,
   coordinates: true, animations: true, autoPromote: 'queen',
   focusMode: false, theatreMode: false, volume: 0.6, autoFlip: false, showCaptured: true,

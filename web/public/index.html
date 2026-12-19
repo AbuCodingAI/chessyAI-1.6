@@ -6,10 +6,14 @@
   <title>Chessy · Play chess against the Chessy engine</title>
   <meta name="description" content="Play chess against Chessy, a neural network chess engine that runs in your browser. Puzzles and lessons included.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4f7a32">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
+  <div class="sr-only" id="sr-live" aria-live="polite" aria-atomic="true"></div>
+  <p class="offline" id="offline" role="status" hidden>You are offline. Playing Chessy, the trainers and your saved reviews still work; Lichess needs a connection.</p>
   <header>
     <a class="logo" href="#play"><img src="/favicon.svg" alt="" width="28" height="28"> Chessy</a>
     <nav>
@@ -17,6 +21,7 @@
       <a href="#watch">Watch</a>
       <a href="#review">Review</a>
       <a href="#editor">Editor</a>
+      <a href="#study">Study</a>
       <a href="#puzzles">Puzzles</a>
       <a href="#learn">Learn</a>
       <a href="#profile">Profile</a>
@@ -54,6 +59,11 @@
           <div class="pocket" id="top-pocket" hidden></div>
           <div id="play-board"></div>
           <div class="pocket" id="bottom-pocket" hidden></div>
+          <form class="typemove" data-board="play-board">
+            <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type a move, for example Nf3 or e2e4" placeholder="Type a move: Nf3, e2e4, O-O">
+            <button type="submit">Move</button>
+            <span class="typemove-message" role="status" aria-live="polite"></span>
+          </form>
           <div class="player">
             <div><strong id="bottom-name"></strong><span class="captured" id="bottom-captured"></span></div>
             <time class="clock" id="bottom-clock"></time>
@@ -139,6 +149,8 @@
           </fieldset>
           <button class="primary big" id="hub-play" type="button">Play</button>
           <ol class="recent" id="hub-recent" aria-label="Your last 3 Lichess games" hidden></ol>
+          <h3 id="hub-arenas-title" hidden>Arenas on Lichess</h3>
+          <ul class="arenas" id="hub-arenas" aria-label="Arenas on Lichess" hidden></ul>
           <p class="feedback" id="hub-message" aria-live="polite"></p>
         </aside>
 
@@ -185,6 +197,11 @@
           <div class="pocket" id="live-top-pocket" hidden></div>
           <div id="live-board"></div>
           <div class="pocket" id="live-bottom-pocket" hidden></div>
+          <form class="typemove" data-board="live-board">
+            <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type a move, for example Nf3 or e2e4" placeholder="Type a move: Nf3, e2e4, O-O">
+            <button type="submit">Move</button>
+            <span class="typemove-message" role="status" aria-live="polite"></span>
+          </form>
           <div class="player">
             <div><strong id="live-bottom-name"></strong><span class="captured" id="live-bottom-note"></span></div>
             <time class="clock" id="live-bottom-clock"></time>
@@ -307,8 +324,9 @@
           </div>
           <div class="list" id="review-games"></div>
           <div class="inline">
-            <input id="review-game-id" placeholder="Game link or ID, like lichess.org/q7ZvsdUF" aria-label="Lichess game link" autocomplete="off" spellcheck="false">
+            <input id="review-game-id" placeholder="Game or study link, like lichess.org/q7ZvsdUF" aria-label="Lichess game or study link" autocomplete="off" spellcheck="false">
             <button id="review-load-game">Review</button>
+          <ol class="study-positions" id="review-chapters" aria-label="Chapters of the study" hidden></ol>
           </div>
         </div>
         <div class="card">
@@ -337,6 +355,7 @@
           <p class="status" id="review-note" aria-live="polite"></p>
           <div id="review-lookup" class="lookup" hidden>
             <p id="lookup-tb" class="lookup-line" hidden></p>
+            <div id="lookup-mine" hidden></div>
             <div id="lookup-masters" hidden></div>
             <div class="buttons"><button id="lookup-lines" type="button">Show the top 3 moves</button></div>
             <ol id="lookup-lines-out" class="lookup-lines" hidden></ol>
@@ -391,6 +410,7 @@
           <div class="buttons">
             <button id="review-flip">Flip board</button>
             <button id="review-copy-fen" title="Copy the position on the board as FEN">Copy FEN</button>
+            <button id="review-add-study" title="Keep this position in a study">Add to study</button>
             <button id="review-copy">Copy PGN</button>
             <button id="review-copy-annotated" disabled>Copy annotated PGN</button>
             <button id="review-play-here" disabled>Play from here</button>
@@ -700,6 +720,12 @@
           <label class="toggle"><input type="checkbox" data-setting="showCaptured"> Show captured pieces</label>
           <label class="toggle"><input type="checkbox" data-setting="blindfold"> Blindfold: hide the pieces <small>(hold the board to peek)</small></label>
           <label class="toggle"><input type="checkbox" data-setting="reduceEffects"> Reduce effects <small>(no blur or animation: smoother on slow computers)</small></label>
+          <label class="field">Language
+            <select data-setting="language" aria-label="Language"><option value="en">English</option><option value="es">Español</option></select>
+          </label>
+          <label class="toggle"><input type="checkbox" data-setting="typedMoves"> Type moves in a box under the board <small>(for the keyboard or a screen reader)</small></label>
+          <label class="toggle"><input type="checkbox" data-setting="announceMoves"> Say each move aloud to a screen reader</label>
+          <label class="toggle"><input type="checkbox" data-setting="colorblind"> Colour-blind colours <small>(blue and orange instead of green and red)</small></label>
           <label class="toggle"><input type="checkbox" data-setting="autoFlip"> Turn the board each move in two-player games</label>
           <label class="toggle"><input type="checkbox" data-setting="confirmResign"> Ask before resigning</label>
           <label class="toggle"><input type="checkbox" data-setting="notifyTurn"> Mark the tab when it is your move</label>
@@ -713,6 +739,44 @@
             </select>
           </label>
         </div>
+      </div>
+    </section>
+
+    <section class="view" id="study-view" hidden>
+      <h1>Study</h1>
+      <div class="study">
+        <div class="table"><div id="study-board" aria-label="Study position"></div></div>
+        <aside class="card">
+          <div class="buttons">
+            <select id="study-select" aria-label="Choose a study"></select>
+            <button id="study-flip" type="button">Flip</button>
+          </div>
+          <label class="field">New study
+            <input id="study-name" maxlength="80" placeholder="A name, for example Rook endings" autocomplete="off">
+          </label>
+          <div class="buttons"><button id="study-new" type="button">Create</button></div>
+          <p class="muted" id="study-empty">A study is a set of positions with your own notes. Make one above, then add positions from a game you are reviewing or from the editor.</p>
+          <div id="study-body">
+            <ol class="study-positions" id="study-positions" aria-label="Positions in this study"></ol>
+            <p class="muted" id="study-none">No positions yet. Use “Add to study” in Review or the Editor.</p>
+            <div id="study-detail">
+              <label class="field">Title <input id="study-title" maxlength="80" autocomplete="off"></label>
+              <label class="field">Your notes <textarea id="study-note" rows="5" maxlength="2000"></textarea></label>
+              <div class="buttons">
+                <button class="primary" id="study-play" type="button">Play from here</button>
+                <button id="study-lines" type="button">Show the top 3 moves</button>
+                <button id="study-remove" type="button">Remove this position</button>
+              </div>
+              <ol class="lookup-lines" id="study-lines-out" hidden></ol>
+            </div>
+            <div class="buttons"><button id="study-share" type="button">Copy a link to share</button><button id="study-delete" type="button">Delete this study</button></div>
+          </div>
+          <label class="field">Open a shared study
+            <input id="study-link" placeholder="Paste a link" autocomplete="off">
+          </label>
+          <div class="buttons"><button id="study-import" type="button">Add it</button></div>
+          <p class="feedback" id="study-message" aria-live="polite"></p>
+        </aside>
       </div>
     </section>
 
@@ -746,6 +810,7 @@
           <div class="buttons">
             <button id="editor-load" type="button">Load FEN</button>
             <button id="editor-copy" type="button">Copy FEN</button>
+            <button id="editor-add-study" type="button">Add to study</button>
           </div>
           <button class="primary big" id="editor-play" type="button">Play this position against Chessy</button>
           <div class="buttons"><button id="editor-lines" type="button">Show the top 3 moves</button></div>

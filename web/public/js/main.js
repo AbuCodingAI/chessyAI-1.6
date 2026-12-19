@@ -13,12 +13,15 @@ import { applyModes, initModes, toggleMode, showShortcuts } from './modes.js';
 import * as lichess from './lichess.js';
 import { pieceElement } from './board.js';
 import { initEditor, showEditor } from './editor.js';
+import { initPwa } from './pwa.js';
+import { initStudy, showStudy } from './study.js';
+import { initLanguage } from './i18n.js';
 import { Chess } from '/vendor/chess.js';
 import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast } from './store.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = {
-  play: showHub, live: showLive, watch: showWatch, review: showReview, editor: showEditor, puzzles: showPuzzles, learn: showLessons,
+  play: showHub, live: showLive, watch: showWatch, review: showReview, editor: showEditor, study: showStudy, puzzles: showPuzzles, learn: showLessons,
   profile: showProfile, settings: null, about: null,
 };
 // Focus and theatre mode apply only while a game is on the board: being played, watched or reviewed,
@@ -123,6 +126,8 @@ function applySettings() {
   document.body.classList.toggle('glassboard', !!settings.glassBoard);
   document.body.classList.toggle('blindfold', !!settings.blindfold);
   document.body.classList.toggle('lite', !!settings.reduceEffects);
+  document.body.classList.toggle('typedmoves', !!settings.typedMoves);
+  document.body.classList.toggle('colorblind', !!settings.colorblind);
   applyBackground();
   drawPreview();
 }
@@ -171,6 +176,7 @@ function initSettings() {
     else input.value = settings[key];
     input.onchange = () => {
       if (key === 'focusMode' || key === 'theatreMode') return toggleMode(key);
+      if (key === 'language') { settings.language = input.value; save(); return location.reload(); }
       settings[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
       save();
       applySettings();
@@ -181,6 +187,18 @@ function initSettings() {
 
 initSettings();
 applySettings();
+// The text box under a board: type a move and press Enter
+for (const form of document.querySelectorAll('form.typemove')) {
+  form.onsubmit = event => {
+    event.preventDefault();
+    const input = form.querySelector('input'), note = form.querySelector('.typemove-message');
+    const board = $(form.dataset.board)?._board;
+    const problem = board ? board.playText(input.value) : 'There is no game to move in.';
+    note.textContent = problem;
+    note.classList.toggle('bad', !!problem);
+    if (!problem) input.value = '';
+  };
+}
 initPlay();
 initLive();
 initHub();
@@ -190,10 +208,13 @@ initData();
 initSync(showProfile);
 initReview();
 initEditor();
+initStudy();
 initPuzzles();
 initLessons();
 initProfile();
 initModes();
+initPwa();
+initLanguage(settings.language);
 window.addEventListener('hashchange', route);
 
 // Coming back from Lichess after signing in

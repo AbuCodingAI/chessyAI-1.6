@@ -45,6 +45,28 @@ async function showRecent(name) {
   } catch { list.hidden = true; recentFor = null; }
 }
 
+// Arenas on Lichess now or soon; each opens on Lichess, where you join
+let arenasAt = 0;
+async function showArenas() {
+  const list = $('hub-arenas');
+  if (Date.now() - arenasAt < 120000) return;
+  arenasAt = Date.now();
+  try {
+    const arenas = (await lichess.arenas()).slice(0, 5);
+    list.replaceChildren(...arenas.map(arena => {
+      const when = arena.started ? 'on now' : `starts in ${Math.max(1, Math.round((arena.startsAt - Date.now()) / 60000))} min`;
+      const link = Object.assign(document.createElement('a'), { href: `https://lichess.org/tournament/${arena.id}`, target: '_blank', rel: 'noopener',
+        textContent: `${arena.name} · ${arena.clock} · ${arena.minutes} min` });
+      const note = Object.assign(document.createElement('small'), { textContent: `${arena.players} players · ${when}` });
+      const item = document.createElement('li');
+      item.append(link, note);
+      return item;
+    }));
+    list.hidden = !arenas.length;
+    $('hub-arenas-title').hidden = !arenas.length;
+  } catch { list.hidden = true; $('hub-arenas-title').hidden = true; arenasAt = 0; }
+}
+
 export function showHub() {
   const signedIn = lichess.session();
   $('hub-signed').hidden = !signedIn;
@@ -53,4 +75,5 @@ export function showHub() {
   const game = currentLive();
   $('hub-return').hidden = !(game && !game.over);
   showRecent(signedIn?.username);
+  showArenas();
 }

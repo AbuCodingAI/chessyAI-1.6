@@ -15,6 +15,16 @@ const io = socketIO(server, { cors: { origin: '*', methods: ['GET', 'POST'] } })
 // Render asks this to know the new version is up before it sends visitors to it
 app.get('/healthz', (req, res) => res.type('text/plain').send('ok'));
 
+// Every file the site is made of, so the service worker can keep them all for offline use
+const fs = require('fs');
+const listFiles = (dir, base = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+    entry.isDirectory() ? listFiles(path.join(dir, entry.name), `${base}/${entry.name}`) : [`${base}/${entry.name}`]);
+let precache = null;
+app.get('/precache.json', (req, res) => {
+    precache ??= ['/', '/vendor/chess.js', ...listFiles(path.join(__dirname, 'public')).filter(file => file !== '/sw.js')];
+    res.json(precache);
+});
+
 // Only public/ is served: the server's own files stay private
 app.use(express.static(path.join(__dirname, 'public')));
 // require.resolve finds the library wherever npm put it

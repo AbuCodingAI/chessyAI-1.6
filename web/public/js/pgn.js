@@ -140,3 +140,19 @@ export function pgnOf(replayed, headers, result) {
 }
 
 export { plainCastling };
+
+// The games in a text with several (a Lichess study has one for each chapter): [{ title, text }]
+export function splitGames(text) {
+  const games = [];
+  let current = [], sawMoves = false;
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    if (/^\s*\[Event\s/.test(line) && sawMoves) { games.push(current.join('\n')); current = []; sawMoves = false; }
+    if (line.trim() && !/^\s*\[/.test(line)) sawMoves = true;
+    current.push(line);
+  }
+  if (current.join('').trim()) games.push(current.join('\n'));
+  return games.map((game, index) => {
+    const tag = name => new RegExp(`^\\s*\\[${name}\\s+"([^"]*)"`, 'm').exec(game)?.[1];
+    return { title: tag('ChapterName') ?? tag('Event') ?? `Chapter ${index + 1}`, text: game };
+  });
+}
