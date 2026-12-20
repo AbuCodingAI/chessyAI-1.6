@@ -9,14 +9,15 @@
 // try once more. A second refusal loses the turn.
 
 export const FLAVOURS = {
-  up: 'Slides straight forward.',
-  down: 'Slides straight backward.',
+  up: 'Slides straight forward or sideways.',
+  down: 'Slides straight backward or sideways.',
   top: 'Slides forward: straight or diagonally.',
   bottom: 'Slides backward: straight or diagonally.',
   charm: 'Jumps to the mirror square (left–right or top–bottom) of any other piece.',
   strange: 'Jumps like a knight.',
 };
 export const MAX_SPLIT = 4;
+export const CHARM_BELOW = 16; // charm quarks can only be made with fewer pieces than this on the board
 
 const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
 const STRAIGHT = [[1, 0], [0, -1], [-1, 0], [0, 1]];
@@ -86,8 +87,8 @@ function reach(state, from) {
     case 'b': slide(DIAGONAL); break;
     case 'r': slide(STRAIGHT); break;
     case 'q': slide(ALL); break;
-    case 'up': slide([[0, forward]]); break;
-    case 'down': slide([[0, -forward]]); break;
+    case 'up': slide([[0, forward], [1, 0], [-1, 0]]); break;
+    case 'down': slide([[0, -forward], [1, 0], [-1, 0]]); break;
     case 'top': slide([[0, forward], [1, forward], [-1, forward]]); break;
     case 'bottom': slide([[0, -forward], [1, -forward], [-1, -forward]]); break;
     case 'charm':
@@ -136,7 +137,8 @@ const hopeful = (board, c) => board.map(piece => (piece?.group && piece.c !== c 
 // and `board` itself, every split square taken at its word: how the computer thinks, since it may not peek
 
 export const inCheck = (state, c = state.turn) => kingAttacked(truth(state.board), c);
-const seenCheck = state => kingAttacked(state.board, state.turn);
+// What the players are shown: a decoy sets off the check warning too, so the warning gives nothing away
+export const seenCheck = state => kingAttacked(state.board, state.turn);
 
 // Is the mover's king safe on `board` with the piece on `from` put on the squares `to` instead?
 function safe(board, piece, from, to) {
@@ -190,6 +192,12 @@ export function splitTargets(state, from, first) {
 
 export const members = (state, group) => group === null ? [] :
   state.board.flatMap((piece, sq) => piece?.group === group ? [sq] : []);
+
+// A split piece counts once, however many squares it may be on
+export const pieceCount = state => new Set(state.board.flatMap((piece, sq) => (piece ? [piece.group ? `g${piece.group}` : sq] : []))).size;
+
+// The quark types that can be made now; one quarking makes three different ones
+export const quarkTypes = state => Object.keys(FLAVOURS).filter(f => f !== 'charm' || pieceCount(state) < CHARM_BELOW);
 
 // Quarking needs the squares to the left and right both empty: the quarks take left, middle and right
 export function quarkSquares(state, from) {
@@ -282,7 +290,8 @@ export function play(before, move, { blind = false } = {}) {
   }
   if (move.kind === 'quark') {
     const sides = quarkSquares(before, move.from);
-    if (!sides.length || move.flavours.length !== 3 || !move.flavours.every(f => f in FLAVOURS)) throw new Error('cannot quark that');
+    if (!sides.length || move.flavours.length !== 3 || new Set(move.flavours).size !== 3 ||
+        !move.flavours.every(f => quarkTypes(before).includes(f))) throw new Error('cannot quark that');
     [sides[0], move.from, sides[1]].forEach((sq, i) => { board[sq] = { ...solid(piece.c, move.flavours[i]), moved: true }; });
     state.quiet = 0;
     note = 'A piece broke into three quarks.';

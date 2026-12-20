@@ -673,9 +673,9 @@ console.log('seek times ok');
   assert.deepEqual(names(put({ e2: 'wp', e3: 'bn' }), 'e2'), []);
 
   // quark movement, forward being towards the other side
-  assert.deepEqual(names(put({ d6: 'wup' }), 'd6'), ['d7', 'd8']);
-  assert.deepEqual(names(put({ d3: 'bup' }), 'd3'), ['d1', 'd2']);
-  assert.deepEqual(names(put({ d3: 'wdown' }), 'd3'), ['d1', 'd2']);
+  assert.deepEqual(names(put({ d6: 'wup' }), 'd6'), ['a6', 'b6', 'c6', 'd7', 'd8', 'e6', 'f6', 'g6', 'h6']);
+  assert.deepEqual(names(put({ d3: 'bup' }), 'd3'), ['a3', 'b3', 'c3', 'd1', 'd2', 'e3', 'f3', 'g3', 'h3']);
+  assert.deepEqual(names(put({ d3: 'wdown' }), 'd3'), ['a3', 'b3', 'c3', 'd1', 'd2', 'e3', 'f3', 'g3', 'h3']);
   assert.deepEqual(names(put({ d7: 'wtop' }), 'd7'), ['c8', 'd8', 'e8']);
   assert.deepEqual(names(put({ d2: 'wbottom' }), 'd2'), ['c1', 'd1', 'e1']);
   assert.deepEqual(names(put({ a1: 'wcharm', b5: 'bn' }), 'a1'), ['b4', 'g5']);
@@ -724,6 +724,14 @@ console.log('seek times ok');
   assert.equal(q.canQuark(put({ a1: 'wk', d4: 'wn', e4: 'wp', h8: 'bk' }), at('d4')), false, 'both sides must be empty');
   assert.equal(q.canQuark(put({ a1: 'wk', a4: 'wn', h8: 'bk' }), at('a4')), false, 'no square to the left');
 
+  // three different types, and no charm while 16 or more pieces are on the board
+  const lone = put({ a1: 'wk', d4: 'wn', h8: 'bk' });
+  const quark = flavours => ({ kind: 'quark', from: at('d4'), flavours });
+  assert.throws(() => q.play(lone, quark(['up', 'up', 'top'])));
+  assert.ok(q.play(lone, quark(['charm', 'up', 'top'])));
+  assert.equal(q.pieceCount(q.newGame()), 32);
+  assert.ok(!q.quarkTypes(q.newGame()).includes('charm'));
+
   // kings are never captured; charm does not give check; only the real square of a split piece does
   assert.ok(!names(put({ a1: 'wk', d1: 'wr', d8: 'bk' }), 'd1').includes('d8'));
   const charmed = put({ e1: 'wk', a3: 'wcharm', e8: 'bk' });
@@ -733,6 +741,7 @@ console.log('seek times ok');
   maybe.board[at('e2')] = { c: 'w', t: 'r', group: 3, p: 0.5, real: false, moved: true };
   maybe.board[at('b2')] = { c: 'w', t: 'r', group: 3, p: 0.5, real: true, moved: true };
   assert.equal(q.inCheck(maybe, 'b'), false);
+  assert.equal(q.seenCheck({ ...maybe, turn: 'b' }), true, 'the warning shows even for a decoy');
   Object.assign(maybe.board[at('e2')], { real: true });
   Object.assign(maybe.board[at('b2')], { real: false });
   assert.equal(q.inCheck(maybe, 'b'), true);

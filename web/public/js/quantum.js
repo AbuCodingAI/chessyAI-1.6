@@ -1,6 +1,6 @@
 // The Quantum Chess screen
 import { pieceElement } from './board.js';
-import { newGame, play, targets, splitTargets, canQuark, quarkSquares, inCheck, kingSquare, squareName, FLAVOURS, MAX_SPLIT } from './quantum/rules.js';
+import { newGame, play, targets, splitTargets, canQuark, quarkSquares, seenCheck, kingSquare, squareName, quarkTypes, FLAVOURS, MAX_SPLIT, CHARM_BELOW } from './quantum/rules.js';
 import { chooseMove, moveKey } from './quantum/ai.js';
 
 const $ = id => document.getElementById(id);
@@ -87,15 +87,15 @@ function instruction() {
   if (botTurn()) return 'Black is thinking…';
   const who = color(state.turn);
   if (choosing) return opponent === 'human' ? `Other player, look away. ${who}: tap where the piece really is.` : 'Tap the square where your piece really is. It stays secret.';
-  if (from === null) return `${inCheck(state) ? 'Check! ' : ''}${who} to move. Tap a piece${mode === 'move' ? '' : ` to ${mode}`}.`;
+  if (from === null) return `${seenCheck(state) ? 'Check! ' : ''}${who} to move. Tap a piece${mode === 'move' ? '' : ` to ${mode}`}.`;
   if (mode === 'split') return `${who}: tap two empty squares (${picked.length} chosen).`;
-  if (mode === 'quark') return `${who}: pick the left, middle and right types, then tap a highlighted square.`;
+  if (mode === 'quark') return `${who}: pick three different types${quarkTypes(state).includes('charm') ? '' : ` (charm needs fewer than ${CHARM_BELOW} pieces)`}, then tap a highlighted square.`;
   return `${who}: tap where to go.`;
 }
 
 function render() {
   const open = choices();
-  const checked = inCheck(state) ? kingSquare(state, state.turn) : -1;
+  const checked = seenCheck(state) ? kingSquare(state, state.turn) : -1;
   const squares = [];
   for (let row = 7; row >= 0; row--) {
     for (let file = 0; file < 8; file++) {
@@ -144,6 +144,12 @@ function render() {
   $('quantum-status').textContent = instruction();
   $('quantum-note').textContent = note;
   $('quantum-flavours').hidden = mode !== 'quark';
+  const allowed = quarkTypes(state);
+  const selects = [...$('quantum-flavours').children];
+  for (const select of selects) {
+    for (const option of select.options) option.disabled = !allowed.includes(option.value);
+    if (!allowed.includes(select.value)) select.value = select.dataset.was = allowed.find(f => selects.every(s => s.value !== f));
+  }
   for (const button of document.querySelectorAll('[data-quantum-mode]')) button.setAttribute('aria-pressed', button.dataset.quantumMode === mode);
 }
 
@@ -152,6 +158,14 @@ export function initQuantum() {
     const select = Object.assign(document.createElement('select'), { id: `quark-${i}`, ariaLabel: `${['Left', 'Middle', 'Right'][i]} quark` });
     select.append(...Object.keys(FLAVOURS).map(f => new Option(f, f)));
     select.selectedIndex = [0, 2, 5][i];
+    select.dataset.was = select.value;
+    // the three must differ: whichever had this type takes the one just given up
+    select.onchange = () => {
+      for (const other of $('quantum-flavours').children) {
+        if (other !== select && other.value === select.value) other.value = other.dataset.was = select.dataset.was;
+      }
+      select.dataset.was = select.value;
+    };
     return select;
   }));
   for (const button of document.querySelectorAll('[data-quantum-mode]')) {
