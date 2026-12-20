@@ -228,6 +228,8 @@ export async function exportGame(id) {
     clocks: game.clocks ?? null, increment: game.clock?.increment ?? 0,
     headers: {
       White: name('white'), Black: name('black'),
+      ...(game.players?.white?.user?.title ? { WhiteTitle: game.players.white.user.title } : {}),
+      ...(game.players?.black?.user?.title ? { BlackTitle: game.players.black.user.title } : {}),
       ...(game.players?.white?.rating ? { WhiteElo: String(game.players.white.rating) } : {}),
       ...(game.players?.black?.rating ? { BlackElo: String(game.players.black.rating) } : {}), Event: `${game.speed ?? ''} ${game.rated ? 'rated' : 'casual'}`.trim(),
       Site: `${host()}/${game.id}`, Date: new Date(game.createdAt).toISOString().slice(0, 10).replace(/-/g, '.'),

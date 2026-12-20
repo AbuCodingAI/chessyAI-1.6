@@ -1,6 +1,7 @@
 // The Live page: watch games on Lichess, or sign in and play them here.
 // Playing uses Lichess's Board API, which is meant for exactly this kind of
 // board. No engine help is offered in games against people.
+import { setName, titled } from './titles.js';
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { fillPocket } from './pockets.js';
@@ -108,7 +109,7 @@ function say(id, text, bad = false) {
   $(id).className = bad ? 'feedback bad' : 'feedback';
 }
 
-function setPlayer(side, text) { $(`live-${side}-name`).textContent = text; }
+function setPlayer(side, text) { setName($(`live-${side}-name`), text); }
 
 // Captured pieces and the material lead beside each name (not in crazyhouse, which has pockets, nor antichess)
 function showCaptured(game, orientation, history) {
@@ -303,7 +304,7 @@ async function fillLobby() {
       const button = document.createElement('button');
       button.type = 'button';
       button.innerHTML = '<b></b><small></small>';
-      button.children[0].textContent = `${user.title ? `${user.title} ` : ''}${user.username}`;
+      setName(button.children[0], titled(user.title, user.username));
       button.children[1].textContent = perfs.join(' · ');
       button.onclick = () => watchTarget(game);
       return button;

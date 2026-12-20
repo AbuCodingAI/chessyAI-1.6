@@ -1,5 +1,6 @@
 // Linking the profile to a Lichess account: ratings and game counts come from Lichess.
 // This needs a real login, so that only the account's owner can link it.
+import { setName, titled } from './titles.js';
 import * as lichess from './lichess.js';
 import { profile, save } from './store.js';
 import { reviewLatest } from './autoreview.js';
@@ -66,7 +67,7 @@ export function showSync() {
   const signedIn = !!lichess.session();
   $('ls-expired').hidden = signedIn;
   $('ls-sync').textContent = signedIn ? 'Sync now' : 'Log in to sync';
-  $('ls-title').textContent = `${linked.title ? linked.title + ' ' : ''}${linked.name}`;
+  setName($('ls-title'), titled(linked.title, linked.name));
   $('ls-open').href = `${lichess.host()}/@/${encodeURIComponent(linked.name)}`;
   const age = Math.round((Date.now() - linked.syncedAt) / 60000);
   $('ls-synced').textContent = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : age < 1440 ? `${Math.round(age / 60)} h ago` : `${Math.round(age / 1440)} days ago`;

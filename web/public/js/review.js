@@ -1,5 +1,6 @@
 // The Review page: pick a game (Lichess, a pasted PGN, or one played here), have
 // the engine grade every move, and step through it.
+import { nameNodes, setName, titled } from './titles.js';
 import { addToStudy } from './study.js';
 import { palette } from './palette.js';
 import { Chess } from '/vendor/chess.js';
@@ -128,8 +129,8 @@ function listSiteGames() {
     const button = document.createElement('button');
     button.className = 'game-row';
     const result = game.result === '1/2-1/2' ? '½–½' : game.result.replace('-', '–');
-    button.textContent = `${game.headers.White} vs ${game.headers.Black} · ${result} · ${game.ucis.length} moves` +
-      (game.variant === 'standard' ? '' : ` · ${game.variant}`);
+    button.append(...nameNodes(game.headers.White), ' vs ', ...nameNodes(game.headers.Black), ` · ${result} · ${game.ucis.length} moves` +
+      (game.variant === 'standard' ? '' : ` · ${game.variant}`));
     button.onclick = () => open(game);
     return button;
   });
@@ -149,10 +150,10 @@ async function loadGameList() {
     $('review-games').replaceChildren(...games.map(game => {
       const button = document.createElement('button');
       button.className = 'game-row';
-      const side = color => `${game.players[color].user?.name ?? (game.players[color].aiLevel ? 'Stockfish' : 'Anonymous')} (${game.players[color].rating ?? '?'})`;
+      const side = color => [...nameNodes(titled(game.players[color].user?.title, game.players[color].user?.name ?? (game.players[color].aiLevel ? 'Stockfish' : 'Anonymous'))), ` (${game.players[color].rating ?? '?'})`];
       const result = game.winner === 'white' ? '1–0' : game.winner === 'black' ? '0–1' : game.status === 'started' ? 'playing' : '½–½';
       const kind = lichess.ourVariant(game.variant) ? '' : ' · not supported here';
-      button.textContent = `${side('white')} vs ${side('black')} · ${result} · ${game.speed}${game.opening ? ` · ${game.opening.name}` : ''}${kind}`;
+      button.append(...side('white'), ' vs ', ...side('black'), ` · ${result} · ${game.speed}${game.opening ? ` · ${game.opening.name}` : ''}${kind}`);
       button.disabled = !!kind;
       button.onclick = () => loadFromLichess(game.id);
       return button;
@@ -682,11 +683,12 @@ function render() {
     lastMove: here ? { from: here.from, to: here.to } : null, arrows: arrow, badges: badge,
   });
 
-  const name = color => `${headers[color === 'w' ? 'White' : 'Black'] ?? (color === 'w' ? 'White' : 'Black')}` +
+  // a PGN keeps the title in its own tag (WhiteTitle), games from this site keep it in front of the name
+  const name = color => `${titled(headers[color === 'w' ? 'WhiteTitle' : 'BlackTitle'], headers[color === 'w' ? 'White' : 'Black'] ?? (color === 'w' ? 'White' : 'Black'))}` +
     (headers[color === 'w' ? 'WhiteElo' : 'BlackElo'] && headers[color === 'w' ? 'WhiteElo' : 'BlackElo'] !== '?' ?
       ` (${headers[color === 'w' ? 'WhiteElo' : 'BlackElo']})` : '');
-  $('review-bottom-name').textContent = name(orientation);
-  $('review-top-name').textContent = name(other(orientation));
+  setName($('review-bottom-name'), name(orientation));
+  setName($('review-top-name'), name(other(orientation)));
 
   // Evaluation bar and note about the position
   const scored = review.items.filter(Boolean); // analysis proceeds in order
@@ -932,8 +934,8 @@ function showReport(graded, name) {
     } else opening += `. The whole game is theory.`;
   }
   $('report-opening').textContent = opening;
-  $('report-white').textContent = name('w');
-  $('report-black').textContent = name('b');
+  setName($('report-white'), name('w'));
+  setName($('report-black'), name('b'));
 
   const cell = text => Object.assign(document.createElement('td'), { textContent: text });
   // A count you can click: it jumps to the next move of that kind

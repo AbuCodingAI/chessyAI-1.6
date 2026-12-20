@@ -1,5 +1,6 @@
 // The Learn page's other tabs: Search (find a game on Lichess), Games database (strong players'
 // games by position) and Blog (the Lichess blogs).
+import { nameNodes, titled } from './titles.js';
 import * as lichess from './lichess.js';
 import { Board } from './board.js';
 import { parsePgn, variantOf } from './pgn.js';
@@ -53,11 +54,12 @@ function openReview(record) {
 // ---------- search ----------
 
 const RESULTS = { white: '1-0', black: '0-1' };
-const sideName = side => side?.user ? `${side.user.title ? side.user.title + ' ' : ''}${side.user.name}` : side?.aiLevel ? `Stockfish ${side.aiLevel}` : 'Anonymous';
+const sideName = side => side?.user ? titled(side.user.title, side.user.name) : side?.aiLevel ? `Stockfish ${side.aiLevel}` : 'Anonymous';
 
 function gameRow(game) {
   const button = el('button', { type: 'button', className: 'found-game' });
-  const players = el('b', { textContent: `${sideName(game.players.white)} (${game.players.white.rating ?? '?'}) – ${sideName(game.players.black)} (${game.players.black.rating ?? '?'})` });
+  const players = el('b');
+  players.append(...nameNodes(sideName(game.players.white)), ` (${game.players.white.rating ?? '?'}) – `, ...nameNodes(sideName(game.players.black)), ` (${game.players.black.rating ?? '?'})`);
   const when = new Date(game.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   const info = el('small', { textContent: `${RESULTS[game.winner] ?? (game.status === 'started' ? 'in progress' : '½–½')} · ${game.speed}${game.rated ? '' : ' casual'}${game.variant !== 'standard' ? ' ' + game.variant : ''} · ${game.opening?.name ?? ''} · ${when}`.replace(/ · +·/, ' ·') });
   button.append(players, info);

@@ -88,6 +88,8 @@
             </div>
           </fieldset>
           <p class="muted" id="variant-rules" hidden></p>
+          <p><a href="#quantum">Play Quantum Chess</a>: split pieces and break them into quarks.</p>
+          <p class="muted"><a href="https://oatsjenkins.com/chess-2/" target="_blank" rel="noopener noreferrer">Play Chess 2 by Oats Jenkins</a> (opens their site)</p>
           <h2>Choose your opponent</h2>
           <div class="levels" id="levels">
             <input type="range" id="level" min="0" step="1" aria-label="Chessy's level">
@@ -824,6 +826,47 @@
           <p class="lookup-line" id="editor-tb" hidden></p>
           <ol class="lookup-lines" id="editor-lines-out" hidden></ol>
         </aside>
+      </div>
+    </section>
+
+    <section class="view" id="quantum-view" hidden>
+      <div class="quantum">
+        <div class="board" id="quantum-board"></div>
+        <div class="card">
+          <h2>Quantum Chess</h2>
+          <label class="field">Opponent
+            <select id="quantum-opponent">
+              <option value="easy">Easy bot</option>
+              <option value="medium">Medium bot</option>
+              <option value="hard">Hard bot</option>
+              <option value="human">Two players</option>
+            </select>
+          </label>
+          <p><strong id="quantum-status" role="status"></strong></p>
+          <p class="muted" id="quantum-note" role="status"></p>
+          <div class="segmented">
+            <button type="button" data-quantum-mode="move">Move</button>
+            <button type="button" data-quantum-mode="split">Split</button>
+            <button type="button" data-quantum-mode="quark">Quark</button>
+          </div>
+          <div class="inline" id="quantum-flavours" hidden></div>
+          <button type="button" id="quantum-new">New game</button>
+          <details>
+            <summary>Rules</summary>
+            <p>Checkmate the king to win; kings are never captured. Only the square where a split piece really is gives check. Charm quarks cannot give check.</p>
+            <p><strong>Testing:</strong> split squares with nothing on them block nothing. Try a move: if the real piece stops it, you are told it is not legal and may try once more. A second refusal loses the turn.</p>
+            <p><strong>Split:</strong> send a piece to two empty squares and secretly choose where it really is. It can split again, up to 4 squares. Kings cannot split.</p>
+            <p><strong>Measuring:</strong> capture the right square and the piece is gone. Capture a wrong one and you get nothing. A split piece that captures or promotes must really be there, or it vanishes.</p>
+            <p><strong>Pawns</strong> teleport forward through other pawns without capturing them.</p>
+            <p><strong>Quark:</strong> a turn turns any piece but a king or pawn into 3 quarks, of types you pick. The squares left and right of it must both be empty: the quarks take left, middle and right.</p>
+            <ul>
+              <li><strong>Up / Down:</strong> slide straight forward / backward.</li>
+              <li><strong>Top / Bottom:</strong> slide forward / backward, straight or diagonally.</li>
+              <li><strong>Charm:</strong> jump to the left–right or top–bottom mirror of any other piece.</li>
+              <li><strong>Strange:</strong> jump like a knight.</li>
+            </ul>
+          </details>
+        </div>
       </div>
     </section>
 

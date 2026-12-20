@@ -15,13 +15,14 @@ import { pieceElement } from './board.js';
 import { initEditor, showEditor } from './editor.js';
 import { initPwa } from './pwa.js';
 import { initStudy, showStudy } from './study.js';
+import { initQuantum, showQuantum } from './quantum.js';
 import { initLanguage } from './i18n.js';
 import { Chess } from '/vendor/chess.js';
 import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast } from './store.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = {
-  play: showHub, live: showLive, watch: showWatch, review: showReview, editor: showEditor, study: showStudy, puzzles: showPuzzles, learn: showLessons,
+  play: showHub, live: showLive, watch: showWatch, review: showReview, editor: showEditor, study: showStudy, puzzles: showPuzzles, learn: showLessons, quantum: showQuantum,
   profile: showProfile, settings: null, about: null,
 };
 // Focus and theatre mode apply only while a game is on the board: being played, watched or reviewed,
@@ -50,7 +51,7 @@ function route() {
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `${name === 'watch' ? 'live' : name}-view`;
   syncGameview();
   for (const link of document.querySelectorAll('nav a')) {
-    if (link.hash === `#${name === 'live' ? 'play' : name}`) link.setAttribute('aria-current', 'page');
+    if (link.hash === `#${name === 'live' || name === 'quantum' ? 'play' : name}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   for (const tab of document.querySelectorAll('.modeswitch a')) tab.setAttribute('aria-selected', String(tab.dataset.mode === name));
@@ -209,6 +210,7 @@ initSync(showProfile);
 initReview();
 initEditor();
 initStudy();
+initQuantum();
 initPuzzles();
 initLessons();
 initProfile();

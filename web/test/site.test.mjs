@@ -640,3 +640,139 @@ console.log('seek times ok');
   assert.equal(splitGames('[Event "Only"]\n\n1. e4 *').length, 1);
   console.log('study links ok');
 }
+
+// Titles: GM purple, IM blue, FM red, CM green, shown as a badge in front of the name
+{
+  const { splitTitle, titleKind, titled } = await loadSite('titles.js');
+  assert.deepEqual(splitTitle('GM Hikaru (3200)'), ['GM', 'Hikaru (3200)']);
+  assert.deepEqual(splitTitle('WFM someone'), ['WFM', 'someone']);
+  assert.deepEqual(splitTitle('GMoney (1500)'), [null, 'GMoney (1500)']);   // a name that only starts with the letters
+  assert.deepEqual(['GM', 'IM', 'FM', 'CM', 'WGM', 'BOT'].map(titleKind), ['gm', 'im', 'fm', 'cm', 'gm', 'bot']);
+  assert.equal(titled('IM', 'x'), 'IM x');
+  assert.equal(titled(undefined, 'x'), 'x');
+  console.log('titles ok');
+}
+
+// Quantum Chess
+{
+  const q = await loadSite('quantum/rules.js');
+  const { chooseMove } = await loadSite('quantum/ai.js');
+  const at = q.squareIndex;
+  const move = (from, to) => ({ kind: 'move', from: at(from), to: at(to) });
+  const put = pieces => {
+    const state = q.newGame();
+    state.board.fill(null);
+    for (const [name, code] of Object.entries(pieces)) state.board[at(name)] = { c: code[0], t: code.slice(1), group: null, p: 1, real: true, moved: true };
+    return state;
+  };
+  const names = (state, from) => q.targets(state, at(from)).map(q.squareName).sort();
+
+  // pawns teleport through pawns, and nothing else
+  assert.deepEqual(names(put({ e2: 'wp', e3: 'bp' }), 'e2'), ['e4', 'e5']);
+  assert.deepEqual(names(put({ e4: 'wp', e5: 'wp', e6: 'bp' }), 'e4'), ['e7']);
+  assert.deepEqual(names(put({ e2: 'wp', e3: 'bn' }), 'e2'), []);
+
+  // quark movement, forward being towards the other side
+  assert.deepEqual(names(put({ d6: 'wup' }), 'd6'), ['d7', 'd8']);
+  assert.deepEqual(names(put({ d3: 'bup' }), 'd3'), ['d1', 'd2']);
+  assert.deepEqual(names(put({ d3: 'wdown' }), 'd3'), ['d1', 'd2']);
+  assert.deepEqual(names(put({ d7: 'wtop' }), 'd7'), ['c8', 'd8', 'e8']);
+  assert.deepEqual(names(put({ d2: 'wbottom' }), 'd2'), ['c1', 'd1', 'e1']);
+  assert.deepEqual(names(put({ a1: 'wcharm', b5: 'bn' }), 'a1'), ['b4', 'g5']);
+  assert.equal(names(put({ d4: 'wstrange' }), 'd4').length, 8);
+
+  // split: the owner picks the real square; missing gives nothing, finding it takes the piece
+  let state = q.play(q.newGame(), { kind: 'split', from: at('g1'), to: [at('f3'), at('h3')], real: at('f3') }).state;
+  assert.equal(state.board[at('h3')].p, 0.5);
+  assert.equal(q.members(state, state.board[at('f3')].group).length, 2);
+  const attack = put({ d1: 'wr', a8: 'bk', h1: 'wk' });
+  Object.assign(attack, { turn: 'b' });
+  attack.board[at('h8')] = { c: 'b', t: 'n', group: null, p: 1, real: true, moved: true };
+  const split = q.play(attack, { kind: 'split', from: at('h8'), to: [at('g6'), at('f7')], real: at('f7') }).state;
+  split.board[at('g1')] = { ...split.board[at('d1')] };
+  split.board[at('d1')] = null;
+  const miss = q.play(split, move('g1', 'g6')).state;
+  assert.equal(miss.board[at('g6')].t, 'r', 'the attacker still moves');
+  assert.equal(miss.board[at('f7')].group, null, 'and the knight is now certain');
+  split.board[at('f1')] = { ...split.board[at('g1')] };
+  split.board[at('g1')] = null;
+  const hit = q.play(split, move('f1', 'f7')).state;
+  assert.equal(hit.board.filter(p => p?.t === 'n').length, 0);
+
+  // up to four places
+  state = q.play(state, move('a7', 'a6')).state;
+  state = q.play(state, { kind: 'split', from: at('f3'), to: [at('e5'), at('g5')], real: at('e5') }).state;
+  state = q.play(state, move('a6', 'a5')).state;
+  state = q.play(state, { kind: 'split', from: at('h3'), to: [at('f4'), at('g1')] }).state;
+  assert.equal(q.members(state, state.board[at('e5')].group).length, 4);
+  assert.equal(q.splitTargets(state, at('e5')).length, 0);
+
+  // a split piece that is not there cannot capture
+  const bluff = put({ a1: 'wk', h8: 'bk', d5: 'br' });
+  bluff.board[at('d1')] = { c: 'w', t: 'q', group: 9, p: 0.5, real: false, moved: true };
+  bluff.board[at('e2')] = { c: 'w', t: 'q', group: 9, p: 0.5, real: true, moved: true };
+  const gone = q.play(bluff, move('d1', 'd5')).state;
+  assert.equal(gone.board[at('d5')].t, 'r');
+  assert.equal(gone.board[at('d1')], null);
+
+  // quarking: three pieces, never a king or a pawn
+  assert.equal(q.canQuark(q.newGame(), at('e1')), false);
+  assert.equal(q.canQuark(q.newGame(), at('e2')), false);
+  const quarked = q.play(put({ a1: 'wk', d4: 'wn', h8: 'bk' }), { kind: 'quark', from: at('d4'), flavours: ['up', 'top', 'strange'] }).state;
+  assert.deepEqual(['c4', 'd4', 'e4'].map(s => quarked.board[at(s)].t), ['up', 'top', 'strange']);
+  assert.equal(q.canQuark(quarked, at('c4')), false);
+  assert.equal(q.canQuark(put({ a1: 'wk', d4: 'wn', e4: 'wp', h8: 'bk' }), at('d4')), false, 'both sides must be empty');
+  assert.equal(q.canQuark(put({ a1: 'wk', a4: 'wn', h8: 'bk' }), at('a4')), false, 'no square to the left');
+
+  // kings are never captured; charm does not give check; only the real square of a split piece does
+  assert.ok(!names(put({ a1: 'wk', d1: 'wr', d8: 'bk' }), 'd1').includes('d8'));
+  const charmed = put({ e1: 'wk', a3: 'wcharm', e8: 'bk' });
+  assert.ok(!names(charmed, 'a3').includes('e8'));
+  assert.equal(q.inCheck(charmed, 'b'), false);
+  const maybe = put({ a1: 'wk', e8: 'bk' });
+  maybe.board[at('e2')] = { c: 'w', t: 'r', group: 3, p: 0.5, real: false, moved: true };
+  maybe.board[at('b2')] = { c: 'w', t: 'r', group: 3, p: 0.5, real: true, moved: true };
+  assert.equal(q.inCheck(maybe, 'b'), false);
+  Object.assign(maybe.board[at('e2')], { real: true });
+  Object.assign(maybe.board[at('b2')], { real: false });
+  assert.equal(q.inCheck(maybe, 'b'), true);
+
+  // testing a move: one refusal keeps the turn, a second loses it, and an empty split square blocks nothing
+  const hidden = put({ a1: 'wk', d1: 'wr', h8: 'bk' });
+  hidden.board[at('d4')] = { c: 'b', t: 'n', group: 5, p: 0.5, real: true, moved: true };
+  hidden.board[at('f4')] = { c: 'b', t: 'n', group: 5, p: 0.5, real: false, moved: true };
+  assert.ok(names(hidden, 'd1').includes('d8'), 'it may be tried');
+  const first = q.play(hidden, move('d1', 'd8'));
+  assert.deepEqual([first.refused, first.state.turn, first.state.tried], [true, 'w', 1]);
+  const second = q.play(first.state, move('d1', 'd7'));
+  assert.deepEqual([second.refused, second.state.turn, second.state.tried], [true, 'b', 0]);
+  Object.assign(hidden.board[at('d4')], { real: false });
+  Object.assign(hidden.board[at('f4')], { real: true });
+  const through = q.play(hidden, move('d1', 'd8'));
+  assert.equal(through.refused, undefined);
+  assert.equal(through.state.board[at('d8')].t, 'r');
+
+  // no moving into check, and checkmate wins
+  assert.ok(!names(put({ a1: 'wk', d8: 'br', h8: 'bk' }), 'a1').includes('d1'));
+  const back = { g1: 'wk', d1: 'wr', g8: 'bk', f7: 'bp', g7: 'bp', h7: 'bp' };
+  const mated = q.play(put(back), move('d1', 'd8')).state;
+  assert.equal(mated.over, true);
+  assert.equal(mated.winner, 'w');
+
+  // the bot finds the mate, and plays legal moves for a while
+  const found = chooseMove(put(back), 'medium', () => 0.9);
+  assert.deepEqual([found.from, found.to], [at('d1'), at('d8')]);
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let game = q.newGame();
+  const started = Date.now();
+  let refused = [];
+  for (let i = 0; i < 60 && !game.over; i++) {
+    const reply = chooseMove(game, i % 2 ? 'medium' : 'easy', random, refused);
+    if (!reply) break;
+    const result = q.play(game, reply);
+    refused = result.refused && result.state.turn === game.turn ? [`${reply.kind} ${reply.from} ${reply.to ?? ''}`] : [];
+    game = result.state;
+  }
+  console.log(`quantum ok (${Date.now() - started} ms of bot play)`);
+}

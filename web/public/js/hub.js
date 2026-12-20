@@ -1,8 +1,16 @@
 // The Play menu: Chessy on the left, Lichess on the right. Starting either one brings up the board.
+import { nameNodes, titled } from './titles.js';
 import * as lichess from './lichess.js';
 import { currentLive } from './live.js';
 
 const $ = id => document.getElementById(id);
+
+// A player's name with any title, and the rating after it
+function named(name, rating) {
+  const span = document.createElement('span');
+  span.append(...nameNodes(name), rating);
+  return span;
+}
 
 export function initHub() {
   $('hub-play').onclick = () => {
@@ -35,7 +43,7 @@ async function showRecent(name) {
       const rating = theirs.rating ? ` ${theirs.rating}` : '';
       button.append(
         Object.assign(document.createElement('b'), { textContent: result }),
-        Object.assign(document.createElement('span'), { textContent: `${who}${rating}` }),
+        named(titled(theirs.user?.title, who), rating),
         Object.assign(document.createElement('small'), { textContent: game.speed ?? '' }));
       button.onclick = () => { location.hash = `#review/lichess/${game.id}`; };
       item.append(button);

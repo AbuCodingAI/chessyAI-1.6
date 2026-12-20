@@ -1,0 +1,164 @@
+// The Quantum Chess screen
+import { pieceElement } from './board.js';
+import { newGame, play, targets, splitTargets, canQuark, quarkSquares, inCheck, kingSquare, squareName, FLAVOURS, MAX_SPLIT } from './quantum/rules.js';
+import { chooseMove, moveKey } from './quantum/ai.js';
+
+const $ = id => document.getElementById(id);
+const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const SIGNS = { up: '↑', down: '↓', top: '⇈', bottom: '⇊', charm: '⇔', strange: '♘' };
+const color = c => (c === 'w' ? 'White' : 'Black');
+
+let state = newGame();
+let opponent = 'easy';
+let mode = 'move';
+let from = null;    // the chosen piece
+let picked = [];    // squares chosen for a split or a quark
+let choosing = false; // waiting for the owner to say where a split piece really is
+let note = '';
+let timer = null;
+
+const botTurn = () => opponent !== 'human' && state.turn === 'b';
+const reset = () => { from = null; picked = []; choosing = false; };
+
+function restart() {
+  clearTimeout(timer);
+  state = newGame();
+  opponent = $('quantum-opponent').value;
+  note = '';
+  mode = 'move';
+  reset();
+  render();
+}
+
+function botMove(refused = []) {
+  const reply = chooseMove(state, opponent, Math.random, refused);
+  if (!reply) return;
+  const result = play(state, reply);
+  state = result.state;
+  if (result.refused && botTurn()) return botMove([...refused, moveKey(reply)]);
+  note = result.refused ? 'Black tried two illegal moves and lost the turn.' :
+    `Black played ${reply.kind === 'move' ? `${squareName(reply.from)}–${squareName(reply.to)}` : `a ${reply.kind} from ${squareName(reply.from)}`}. ${result.note}`;
+  render();
+}
+
+function commit(move) {
+  const result = play(state, move);
+  ({ state, note } = result);
+  if (!result.refused) mode = 'move';
+  reset();
+  render();
+  if (!state.over && botTurn()) timer = setTimeout(botMove, 350);
+}
+
+// The squares that can be tapped next
+function choices() {
+  if (state.over || botTurn() || from === null) return [];
+  if (choosing) return picked;
+  if (mode === 'split') return splitTargets(state, from, picked[0]);
+  if (mode === 'quark') return quarkSquares(state, from);
+  return targets(state, from);
+}
+
+function tap(sq) {
+  if (state.over || botTurn()) return;
+  const piece = state.board[sq];
+  if (choices().includes(sq)) {
+    if (mode === 'move') return commit({ kind: 'move', from, to: sq });
+    if (mode === 'quark') return commit({ kind: 'quark', from, flavours: [0, 1, 2].map(i => $(`quark-${i}`).value) });
+    if (choosing) return commit({ kind: 'split', from, to: picked, real: sq });
+    picked.push(sq);
+    if (picked.length === 2) {
+      if (!state.board[from].real) return commit({ kind: 'split', from, to: picked });
+      choosing = true;
+    }
+  } else {
+    reset();
+    if (piece?.c === state.turn) {
+      if (mode === 'quark' && !canQuark(state, sq)) note = 'That piece cannot be quarked: it needs an empty square both left and right of it, and pawns, kings, quarks and split pieces never can.';
+      else if (mode === 'split' && splitTargets(state, sq).length < 2) note = `That piece cannot split: it needs two empty squares to go to, at most ${MAX_SPLIT} places in all, and kings never split.`;
+      else { from = sq; note = ''; }
+    }
+  }
+  render();
+}
+
+function instruction() {
+  if (state.over) return state.winner ? `Checkmate. ${color(state.winner)} wins.` : 'Draw.';
+  if (botTurn()) return 'Black is thinking…';
+  const who = color(state.turn);
+  if (choosing) return opponent === 'human' ? `Other player, look away. ${who}: tap where the piece really is.` : 'Tap the square where your piece really is. It stays secret.';
+  if (from === null) return `${inCheck(state) ? 'Check! ' : ''}${who} to move. Tap a piece${mode === 'move' ? '' : ` to ${mode}`}.`;
+  if (mode === 'split') return `${who}: tap two empty squares (${picked.length} chosen).`;
+  if (mode === 'quark') return `${who}: pick the left, middle and right types, then tap a highlighted square.`;
+  return `${who}: tap where to go.`;
+}
+
+function render() {
+  const open = choices();
+  const checked = inCheck(state) ? kingSquare(state, state.turn) : -1;
+  const squares = [];
+  for (let row = 7; row >= 0; row--) {
+    for (let file = 0; file < 8; file++) {
+      const sq = row * 8 + file;
+      const piece = state.board[sq];
+      const square = document.createElement('div');
+      square.className = `square ${(file + row) % 2 ? 'light' : 'dark'}`;
+      square.dataset.square = squareName(sq);
+      square.tabIndex = 0;
+      square.setAttribute('role', 'button');
+      let label = squareName(sq);
+      if (sq === from) square.classList.add('selected');
+      if (sq === checked) square.classList.add('check');
+      if (picked.includes(sq)) square.classList.add('hint');
+      if (open.includes(sq)) square.classList.add(piece ? 'capture' : 'target');
+      if (piece) {
+        const quark = piece.t in FLAVOURS;
+        const element = quark ?
+          Object.assign(document.createElement('span'), { className: `piece quark ${piece.c}`, title: `${piece.t} quark: ${FLAVOURS[piece.t]}` }) :
+          pieceElement({ color: piece.c, type: piece.t });
+        if (quark) element.append(Object.assign(document.createElement('b'), { textContent: SIGNS[piece.t] }),
+          Object.assign(document.createElement('small'), { textContent: piece.t }));
+        square.append(element);
+        label += `, ${color(piece.c).toLowerCase()} ${quark ? `${piece.t} quark` : NAMES[piece.t]}`;
+        if (piece.group) {
+          element.classList.add('unsure');
+          const chance = `${Math.round(piece.p * 100)}%`;
+          square.append(Object.assign(document.createElement('span'), { className: 'chance', textContent: chance }));
+          label += `, ${chance}`;
+          // Against the computer you may see where your own piece really is
+          if (opponent !== 'human' && piece.c === 'w' && piece.real) square.classList.add('real');
+        }
+      }
+      square.setAttribute('aria-label', label);
+      square.onclick = () => tap(sq);
+      square.onkeydown = event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        tap(sq);
+        $('quantum-board').querySelector(`[data-square="${squareName(sq)}"]`)?.focus();
+      };
+      squares.push(square);
+    }
+  }
+  $('quantum-board').replaceChildren(...squares);
+  $('quantum-status').textContent = instruction();
+  $('quantum-note').textContent = note;
+  $('quantum-flavours').hidden = mode !== 'quark';
+  for (const button of document.querySelectorAll('[data-quantum-mode]')) button.setAttribute('aria-pressed', button.dataset.quantumMode === mode);
+}
+
+export function initQuantum() {
+  $('quantum-flavours').append(...[0, 1, 2].map(i => {
+    const select = Object.assign(document.createElement('select'), { id: `quark-${i}`, ariaLabel: `${['Left', 'Middle', 'Right'][i]} quark` });
+    select.append(...Object.keys(FLAVOURS).map(f => new Option(f, f)));
+    select.selectedIndex = [0, 2, 5][i];
+    return select;
+  }));
+  for (const button of document.querySelectorAll('[data-quantum-mode]')) {
+    button.onclick = () => { mode = button.dataset.quantumMode; if (!choosing) reset(); render(); };
+  }
+  $('quantum-new').onclick = restart;
+  $('quantum-opponent').onchange = restart;
+}
+
+export const showQuantum = () => render();
