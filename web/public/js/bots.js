@@ -13,8 +13,8 @@ export const BOTS = [
     search: { depth: 4 } },
   { id: 'adaptive', name: 'Your level', icon: '🎚️', blurb: 'Plays near your rating, and moves up or down 50 points after each win or loss.',
     get rating() { return adaptiveRating(); }, casual: {} },
-  { id: 'hard', name: 'Hard', icon: '🏆', blurb: 'Calculates much further. A serious test.',
-    search: { nodes: 50000 } },
+  { id: 'hard', name: 'Hard', icon: '🏆', rating: 2200, blurb: 'Calculates much further. A serious test.',
+    search: { nodes: 3000 } }, // measured with chessy-1.6/tools/calibrate_bot.py
   { id: 'max', name: 'Chessy 1.6', icon: '👑', rating: 3250, blurb: 'Full strength. Good luck.',
     search: { milliseconds: 2000 } },
   { id: 'randy', name: 'Randy', icon: '🎲', fun: true, blurb: 'Every legal move is a great move.' },

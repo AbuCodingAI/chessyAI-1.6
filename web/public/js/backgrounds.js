@@ -16,6 +16,7 @@ export const BACKGROUNDS = [
   { id: 'dawn', name: 'Dawn', css: 'linear-gradient(170deg, #ffd9b8 0%, #f6a6b5 40%, #7b6fc4 100%)' },
   { id: 'aurora', name: 'Aurora', css: 'url(backgrounds/aurora.jpg) center / cover no-repeat' },
   { id: 'prism', name: 'Prism', css: 'radial-gradient(circle at 20% 15%, #22d3ee, transparent 55%), radial-gradient(circle at 85% 80%, #a855f7, transparent 55%), linear-gradient(135deg, #38bdf8, #fbbf24 60%, #f472b6)' },
+  { id: 'nebula', name: 'Nebula', css: 'radial-gradient(circle at 18% 28%, #ff2ea6 0, transparent 34%), radial-gradient(circle at 80% 18%, #21e6ff 0, transparent 32%), radial-gradient(circle at 70% 82%, #7c3bff 0, transparent 42%), radial-gradient(circle at 28% 88%, #ffb02e 0, transparent 28%), radial-gradient(circle at 48% 50%, #3355ff 0, transparent 45%), radial-gradient(1.5px 1.5px at 20% 40%, #fff, transparent), radial-gradient(1.5px 1.5px at 62% 34%, #fff, transparent), radial-gradient(1px 1px at 88% 64%, #fff, transparent), radial-gradient(1px 1px at 40% 14%, #fff, transparent), linear-gradient(140deg, #0b0630, #150a45 55%, #05031c)' },
   { id: 'marble', name: 'Marble', css: 'radial-gradient(ellipse at 20% 10%, #ffffff, transparent 55%), radial-gradient(ellipse at 90% 80%, #cfd3d8, transparent 60%), linear-gradient(120deg, #e9ebee, #c7ccd2 50%, #eceef1)' },
 ];
 

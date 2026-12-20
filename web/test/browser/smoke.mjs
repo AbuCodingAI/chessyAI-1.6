@@ -14,7 +14,7 @@ try {
   }
   // a game against Noob: click the board, not the code
   await page.eval(`location.hash = '#play'`); await page.sleep(400);
-  await page.click('.bot[data-bot="noob"]'); await page.sleep(200);
+  await page.click('.level-name[data-level="noob"]'); await page.sleep(200);
   await page.click('#start'); await page.sleep(1500);
   const squareCenter = name => page.eval(`(() => { document.querySelector('#play-board').scrollIntoView({ block: 'center' }); const r = document.querySelector('#play-board [data-square="${name}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const sq of ['e2', 'e4']) {

@@ -61,13 +61,13 @@ body.glossy :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"]
 body.glossy.dark :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
   background: rgb(255 255 255 / .09); border-color: rgb(255 255 255 / .16);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 4px 14px rgb(0 0 0 / .3); }
-body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
   background: color-mix(in srgb, var(--accent) 80%, transparent); color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 65%, white);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), 0 4px 14px color-mix(in srgb, var(--accent) 38%, transparent); }
 body.glossy button:hover:not(:disabled, .link, .square, .count.label) { background: rgb(255 255 255 / .72); }
 body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label) { background: rgb(255 255 255 / .17); }
-body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 92%, transparent); }
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 92%, transparent); }
 body.glossy button:active:not(:disabled, .link, .square, .count.label) { transform: scale(.97); }
 
 /* a small board showing the chosen colours */
@@ -176,7 +176,7 @@ button.danger { color: var(--danger); }
 .bot span { font-size: 1.4rem; }
 .bot strong { font-size: .82rem; }
 .bot small { color: var(--muted); font-size: .75rem; min-height: 1em; }
-.bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"] {
+.bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"] {
   background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .bot[aria-pressed="true"] small { color: inherit; }
 fieldset { border: 0; padding: 0; margin: 0; }
@@ -515,12 +515,12 @@ body.glossy.dark :is(button, nav a[aria-current], .modeswitch a[aria-selected="t
   background: linear-gradient(180deg, rgb(255 255 255 / .2) 0%, rgb(255 255 255 / .04) 50%, rgb(255 255 255 / .0) 51%, rgb(255 255 255 / .07) 100%);
   border-color: rgb(255 255 255 / .28); text-shadow: none;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 4px 14px rgb(0 0 0 / .3); }
-body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 62%, white 8%) 0%, color-mix(in srgb, var(--accent) 38%, transparent) 50%, color-mix(in srgb, var(--accent) 30%, transparent) 51%, color-mix(in srgb, var(--accent) 50%, transparent) 100%);
   text-shadow: 0 1px 1px rgb(0 0 0 / .25); }
 body.glossy button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button) { background: linear-gradient(180deg, rgb(255 255 255 / .55), rgb(255 255 255 / .15) 50%, rgb(255 255 255 / .08) 51%, rgb(255 255 255 / .25)); }
 body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button) { background: linear-gradient(180deg, rgb(255 255 255 / .3), rgb(255 255 255 / .08) 50%, rgb(255 255 255 / .03) 51%, rgb(255 255 255 / .12)); }
-body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"]):hover:not(:disabled) { filter: brightness(1.08); }
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"]):hover:not(:disabled) { filter: brightness(1.08); }
 .result-box { background: rgb(255 255 255 / .28); border: 1px solid rgb(255 255 255 / .6);
   backdrop-filter: blur(22px) saturate(1.8); -webkit-backdrop-filter: blur(22px) saturate(1.8);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 12px 40px rgb(10 40 80 / .35); }
@@ -563,10 +563,10 @@ body.glossy button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu b
 body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button) { background: var(--lg-fill-hover); }
 body.glossy button:active:not(:disabled, .link, .square, .count.label) { transform: scale(.94); }
 /* the main action is tinted glass, not a solid slab */
-body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) {
   background: color-mix(in srgb, var(--accent) 58%, transparent); color: var(--accent-text); text-shadow: 0 1px 2px rgb(0 0 0 / .25);
   box-shadow: var(--lg-rim), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); }
-body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 72%, transparent); filter: none; }
+body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 72%, transparent); filter: none; }
 /* tall cards that are buttons (bots, modes) get big soft corners instead of a capsule */
 body.glossy :is(.bot, .mode, .drill, .tile):not(.link) { border-radius: 20px; }
 /* fields */
@@ -583,7 +583,7 @@ body.dark[data-skin="aero"] .panel .stat { background: rgb(255 255 255 / .06); }
 body.dark[data-skin="aero"] :is(.result, .raised, .moves, #move-list, .board-preview) { background: rgb(8 14 30 / .38); border-radius: 16px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
 body.glossy.dark :is(button, nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label, .ctxmenu button, .promotion button, .pocket button, .primary) { background: rgb(40 56 96 / .4); color: var(--text); }
 body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label, .ctxmenu button, .primary) { background: var(--lg-fill-hover); }
-body.glossy.dark :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) { background: color-mix(in srgb, var(--accent) 62%, rgb(8 14 30) 20%); }
+body.glossy.dark :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"], nav a[aria-current], .modeswitch a[aria-selected="true"]):not(.link, .square, .count.label) { background: color-mix(in srgb, var(--accent) 62%, rgb(8 14 30) 20%); }
 body.glossy.dark :is(select, input:not([type="checkbox"], [type="range"])) { background: rgb(8 14 30 / .45); }
 body.dark :is(.muted, small) { color: #b7c6dc; }
 .result-box::backdrop { background: rgb(0 10 30 / .35); }
@@ -598,15 +598,6 @@ button.swatch { padding: .25rem; display: flex; flex-direction: column; align-it
 button.swatch::before { content: ""; width: 100%; aspect-ratio: 2; border-radius: 8px; background: repeating-conic-gradient(var(--dark) 0 25%, var(--light) 0 50%) 0 0 / 50% 100%; }
 body.glassboard button.swatch::before { background: repeating-conic-gradient(color-mix(in srgb, var(--dark) 55%, transparent) 0 25%, color-mix(in srgb, var(--light) 28%, transparent) 0 50%) 0 0 / 50% 100%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .5); }
 button.swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* Glass board: the squares keep the colour of the theme but let the background show through */
-body.glassboard .board { background: rgb(255 255 255 / .08); border-radius: 18px;
-  backdrop-filter: blur(18px) saturate(1.7); -webkit-backdrop-filter: blur(18px) saturate(1.7);
-  box-shadow: inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .85), inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .4), 0 14px 40px rgb(10 30 70 / .3); }
-body.glassboard .board .square.light { background: color-mix(in srgb, var(--light) 42%, transparent); }
-body.glassboard .board .square.dark { background: color-mix(in srgb, var(--dark) 78%, transparent); }
-body.glassboard .board .square i { text-shadow: 0 0 3px rgb(255 255 255 / .6); }
-body.glassboard .board .piece { filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); }
 
 /* Your last games, in the Play on Lichess card */
 .recent { list-style: none; margin: .7rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
@@ -628,7 +619,6 @@ body.dark[data-skin="aero"] :is(header, .panel, .card, .lesson-card, .stat, .ach
 body[data-skin="aero"] :is(.stat, .achievement, .lesson-card) { backdrop-filter: none; -webkit-backdrop-filter: none; }
 body.glossy { --lg-drop: 0 4px 14px rgb(20 40 90 / .14); }
 body.glossy button { transition: background .15s, transform .12s; }
-body.glassboard .board { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 
 /* Review: tablebase, masters and engine lines for the position shown */
 .lookup { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; font-size: .9rem; }
@@ -693,3 +683,41 @@ body.colorblind .ply.best { color: #0b6fb8; } body.colorblind .kind-best { --k: 
 .arenas li { display: flex; flex-direction: column; gap: .1rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
 .arenas a { font-weight: 600; text-decoration: none; color: var(--text); }
 .arenas small { color: var(--muted); }
+
+/* The level slider */
+.levels { margin: .2rem 0 .6rem; }
+.levels input[type="range"] { width: 100%; }
+.levels.off { opacity: .55; }
+.level-names { display: flex; justify-content: space-between; gap: .25rem; }
+.level-name { font-size: .8rem; padding: .25rem .5rem; min-width: 0; }
+.fun { margin: .6rem 0; }
+.fun summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
+.fun .bots { margin-top: .4rem; }
+
+/* Frosted glass board, made like the rest of the glass: a heavily blurred pane, and on every square a thin
+   tint of the theme's colour, a lit top and left edge and a shaded bottom. One blur for the whole board keeps
+   it quick. */
+body.glassboard .board { border-radius: 18px; background: rgb(255 255 255 / .1);
+  backdrop-filter: blur(42px) saturate(2) brightness(1.08); -webkit-backdrop-filter: blur(42px) saturate(2) brightness(1.08);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .45), 0 22px 50px rgb(8 12 45 / .5), 0 0 60px rgb(140 190 255 / .28); }
+/* the rim of the pane, drawn over the squares */
+body.glassboard .board::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+  box-shadow: inset 0 2px 1px rgb(255 255 255 / .85), inset 0 -3px 4px rgb(20 30 70 / .28), inset 0 0 18px rgb(255 255 255 / .22); }
+/* each square: the frost grain, a soft glint, and the lit edges. The edges are drawn by ::before, so the
+   marks on a square (last move, selected) still show */
+body.glassboard .board .square { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E"),
+  linear-gradient(145deg, rgb(255 255 255 / .34), rgb(255 255 255 / .04) 45%, rgb(255 255 255 / .12)); }
+body.glassboard .board .square::before { content: ""; position: absolute; inset: 1px; border-radius: 1.2cqw; pointer-events: none;
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / .75), inset -1px -1px 0 rgb(255 255 255 / .28), inset 0 -.5cqw .8cqw rgb(20 30 80 / .14); }
+body.glassboard .board .square.light { background-color: color-mix(in srgb, color-mix(in srgb, var(--light) 55%, white) 34%, transparent); }
+body.glassboard .board .square.dark { background-color: color-mix(in srgb, var(--dark) 52%, transparent); }
+body.glassboard .board .square.check { background-image: radial-gradient(circle, #ff3b30 25%, transparent 72%); }
+body.glassboard .board .square i { text-shadow: 0 0 3px rgb(255 255 255 / .7); }
+body.glassboard .board .piece { position: relative; z-index: 1; filter: drop-shadow(0 .9cqw .6cqw rgb(5 10 40 / .5)); }
+body.lite.glassboard .board { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Nebula is dark: keep the menu solid enough to read, and turn text that sits straight on the background white */
+body[data-bg="nebula"]:not(.dark) header { background: rgb(235 240 255 / .84); }
+body[data-bg="nebula"] :is(.player, .player span, .player strong, .view > h1) { color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .8); }
+body[data-bg="nebula"] .player .clock { text-shadow: none; }
+body[data-bg="nebula"]:not(.dark) .player .clock:not(.active) { color: #14203a; }

@@ -48,6 +48,11 @@ export function oddsFen(odds, chessyColor) {
 }
 const LOCAL = { id: 'local', name: 'Two players', icon: '👥', blurb: 'Share this device.' };
 const newGame = (variant, fen) => variant === 'standard' ? (fen ? new Chess(fen) : new Chess()) : new VariantGame(variant);
+// The levels on the slider, weakest first; every other opponent has its own button
+const LEVELS = [['noob', 'Noob'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['max', 'Impossible']];
+const VARIANT_LEVELS = [['v-easy', 'Easy'], ['v-medium', 'Medium'], ['v-hard', 'Hard']];
+const levelsFor = variant => variant === 'standard' ? LEVELS : VARIANT_LEVELS;
+const isLevel = id => [...LEVELS, ...VARIANT_LEVELS].some(([level]) => level === id);
 // Which opponents each game offers
 const offers = (bot, variant) => bot.id === 'local' || bot.id === 'randy' ||
   (variant === 'standard' ? !bot.variant : !!bot.variant);
@@ -55,7 +60,8 @@ const offers = (bot, variant) => bot.id === 'local' || bot.id === 'randy' ||
 export function initPlay() {
   board = new Board($('play-board'), humanMove, showPockets);
   board.onPremove = move => { if (match && !match.over && match.thinking) { match.premove = move; update(); } };
-  for (const bot of [LOCAL, ...BOTS]) {
+  // Beginner is not on the slider, but stays for Mystery and for games already begun
+  for (const bot of [LOCAL, ...BOTS].filter(b => !isLevel(b.id) && b.id !== 'beginner')) {
     const button = document.createElement('button');
     button.className = 'bot';
     button.dataset.bot = bot.id;
@@ -66,6 +72,12 @@ export function initPlay() {
     button.onclick = () => { choice.opponent = bot.id; showChoice(); };
     $(bot.fun ? 'fun-bots' : 'bots').append(button);
   }
+  const slide = () => {
+    choice.opponent = levelsFor(choice.variant)[Number($('level').value)][0];
+    showChoice();
+  };
+  $('level').oninput = slide;
+  $('level').onclick = slide; // a click on the thumb chooses the level it already shows
   for (const button of document.querySelectorAll('[data-variant]')) {
     button.onclick = () => {
       choice.variant = button.dataset.variant;
@@ -109,15 +121,38 @@ export function initPlay() {
   if (last.variant === 'standard' || last.variant in VARIANTS) choice.variant = last.variant;
   if (['w', 'b', 'random'].includes(last.color)) choice.color = last.color;
   if (last.time in TIMES) choice.time = last.time;
-  const wanted = [LOCAL, ...BOTS].find(bot => bot.id === last.opponent);
+  const wanted = [LOCAL, ...BOTS].find(bot => bot.id === (last.opponent === 'beginner' ? 'easy' : last.opponent));
   choice.opponent = wanted && offers(wanted, choice.variant) ? wanted.id : choice.variant === 'standard' ? 'easy' : 'v-easy';
   showChoice();
   preview();
   offerResume();
 }
 
+// The slider and the names under it; faded while another opponent is chosen
+let shownLevels = null;
+function showLevels() {
+  const levels = levelsFor(choice.variant), slider = $('level'), names = $('level-names');
+  if (shownLevels !== levels) {
+    shownLevels = levels;
+    slider.max = levels.length - 1;
+    slider.value = 1;
+    names.replaceChildren(...levels.map(([id, name]) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'level-name', textContent: name });
+      button.dataset.level = id;
+      button.onclick = () => { choice.opponent = id; showChoice(); };
+      return button;
+    }));
+  }
+  const at = levels.findIndex(([id]) => id === choice.opponent);
+  if (at >= 0) slider.value = at;
+  $('levels').classList.toggle('off', at < 0);
+  slider.setAttribute('aria-valuetext', levels[Number(slider.value)][1]);
+  for (const button of names.children) button.setAttribute('aria-pressed', String(button.dataset.level === choice.opponent));
+}
+
 function showChoice() {
   const standard = choice.variant === 'standard';
+  showLevels();
   for (const b of document.querySelectorAll('.bot')) {
     b.setAttribute('aria-pressed', b.dataset.bot === choice.opponent);
     b.hidden = !offers([LOCAL, ...BOTS].find(bot => bot.id === b.dataset.bot), choice.variant);
@@ -131,14 +166,17 @@ function showChoice() {
   const randy = document.querySelector('[data-bot="randy"]');
   if (standard) $('fun-bots').prepend(randy);
   else $('bots').append(randy);
-  $('fun-title').hidden = !standard;
+  $('fun').hidden = !standard;
+  if (standard && botById(choice.opponent)?.fun) $('fun').open = true;
   $('variant-rules').textContent = standard ? '' : VARIANTS[choice.variant];
   $('variant-rules').hidden = standard;
   $('time').value = choice.time;
   const adaptive = document.querySelector('[data-bot="adaptive"] small');
   if (adaptive) adaptive.textContent = `≈${botById('adaptive').rating}`;
   const bot = botById(choice.opponent);
-  $('bot-blurb').textContent = bot ? bot.blurb + (bot.rating ? ' Rated games.' : '') : 'Pass the device between moves.';
+  const level = levelsFor(choice.variant).find(([id]) => id === choice.opponent);
+  const title = level && bot?.rating ? `${bot.id === 'max' ? 'Chessy 1.6 ' : ''}≈${bot.rating}. ` : '';
+  $('bot-blurb').textContent = bot ? title + bot.blurb + (bot.rating ? ' Rated games.' : '') : 'Pass the device between moves.';
   $('color-field').hidden = !bot;
   remembered.save(choice);
 }
@@ -296,8 +334,8 @@ async function botTurn() {
   const started = performance.now();
   let reply;
   try {
-    // The strongest bots play endgames of 7 pieces or fewer perfectly, from the tablebase
-    if ((current.plays === 'hard' || current.plays === 'max') && current.variant === 'standard' && !current.fenStart) {
+    // The full-strength bot plays endgames of 7 pieces or fewer perfectly, from the tablebase
+    if (current.plays === 'max' && current.variant === 'standard' && !current.fenStart) {
       const best = await tablebase.bestMove(current.game.fen(), { timeout: 2500 });
       if (best && current.game.moves({ verbose: true }).some(m => m.from + m.to + (m.promotion || '') === best)) reply = { move: best };
     }

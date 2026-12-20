@@ -6,8 +6,9 @@
   <title>Chessy · Play chess against the Chessy engine</title>
   <meta name="description" content="Play chess against Chessy, a neural network chess engine that runs in your browser. Puzzles and lessons included.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#4f7a32">
+  <meta name="theme-color" content="#4a3fd6">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/js/main.js"></script>
 </head>
@@ -88,9 +89,15 @@
           </fieldset>
           <p class="muted" id="variant-rules" hidden></p>
           <h2>Choose your opponent</h2>
+          <div class="levels" id="levels">
+            <input type="range" id="level" min="0" step="1" aria-label="Chessy's level">
+            <div class="level-names" id="level-names"></div>
+          </div>
           <div class="bots" id="bots"></div>
-          <h3 id="fun-title">Just for fun</h3>
-          <div class="bots" id="fun-bots"></div>
+          <details class="fun" id="fun">
+            <summary id="fun-title">Just for fun</summary>
+            <div class="bots" id="fun-bots"></div>
+          </details>
           <p class="muted" id="bot-blurb"></p>
           <fieldset id="color-field">
             <legend>Play as</legend>
@@ -664,7 +671,7 @@
             <div class="board settings-board" id="settings-board"></div>
           </div>
           <div class="swatches" id="theme-swatches" role="group" aria-label="Board colours"></div>
-          <label class="toggle"><input type="checkbox" data-setting="glassBoard"> Glass board <small>(see-through squares in the board colour)</small></label>
+          <label class="toggle"><input type="checkbox" data-setting="glassBoard"> Glass board <small>(a frosted pane; try it with the Nebula background)</small></label>
           <label class="field">Pieces
             <select data-setting="pieceStyle">
               <option value="classic">Classic</option>

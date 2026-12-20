@@ -125,5 +125,12 @@
   "Colour-blind colours": "Colores para daltonismo",
   "Type moves in a box under the board": "Escribir las jugadas en un cuadro bajo el tablero",
   "Type a move: Nf3, e2e4, O-O": "Escribe una jugada: Cf3, e2e4, O-O",
-  "You are offline. Playing Chessy, the trainers and your saved reviews still work; Lichess needs a connection.": "Sin conexión. Jugar contra Chessy, los entrenadores y tus revisiones guardadas siguen funcionando; Lichess necesita conexión."
+  "You are offline. Playing Chessy, the trainers and your saved reviews still work; Lichess needs a connection.": "Sin conexión. Jugar contra Chessy, los entrenadores y tus revisiones guardadas siguen funcionando; Lichess necesita conexión.",
+  "Noob": "Novato",
+  "Easy": "Fácil",
+  "Medium": "Medio",
+  "Hard": "Difícil",
+  "Impossible": "Imposible",
+  "Just for fun": "Por diversión",
+  "Two players": "Dos jugadores"
 }
