@@ -210,6 +210,31 @@ export function quarkSquares(state, from) {
 
 export const canQuark = (state, from) => quarkSquares(state, from).length > 0;
 
+// Three of your own quarks of different types, none of them split, fuse into one of these
+export const FUSIONS = { n: 'knight', b: 'bishop', r: 'rook' };
+const fusible = (state, sq) => { const piece = state.board[sq]; return !!piece && piece.c === state.turn && piece.t in FLAVOURS && !piece.group; };
+const three = (state, squares) => new Set(squares).size === 3 && squares.every(sq => fusible(state, sq)) &&
+  new Set(squares.map(sq => state.board[sq].t)).size === 3;
+
+// May these three fuse, the new piece appearing on the first of them?
+function safeFusion(view, [to, ...others], c) {
+  const next = [...view];
+  for (const sq of others) next[sq] = null;
+  next[to] = solid(c, 'n'); // which piece it becomes makes no difference to its own king
+  return !kingAttacked(next, c);
+}
+export const canFuse = (state, squares) => three(state, squares) && safeFusion(hopeful(state.board, state.turn), squares, state.turn);
+
+// Every set of three that could fuse, each square taking a turn as the one where the piece appears
+export function fusions(state) {
+  const quarks = state.board.flatMap((piece, sq) => (fusible(state, sq) ? [sq] : []));
+  const out = [];
+  quarks.forEach((a, i) => quarks.slice(i + 1).forEach((b, j) => quarks.slice(i + j + 2).forEach(c => {
+    for (const squares of [[a, b, c], [b, a, c], [c, a, b]]) if (canFuse(state, squares)) out.push(squares);
+  })));
+  return out;
+}
+
 // The umpire: is this move, which may be tried, really legal?
 function reallyLegal(state, move) {
   const piece = state.board[move.from];
@@ -222,6 +247,7 @@ function reallyLegal(state, move) {
     return reach({ board: seen }, move.from).includes(to) || reach({ board: real }, move.from).includes(to);
   };
   const stays = () => !kingAttacked(truth(state.board), piece.c); // moving a decoy changes nothing
+  if (move.kind === 'fuse') return safeFusion(real, [move.from, ...move.others], piece.c);
   if (move.kind === 'quark') return safe(real, piece, move.from, [move.from, ...quarkSquares(state, move.from)]);
   if (move.kind === 'split') return move.to.every(open) && (piece.real ? safe(real, piece, move.from, [move.real]) : stays());
   if (!open(move.to)) return false;
@@ -231,7 +257,8 @@ function reallyLegal(state, move) {
 
 function hasAction(state) {
   const mine = state.board.flatMap((piece, sq) => piece?.c === state.turn ? [sq] : []);
-  return mine.some(from => targets(state, from).some(to => reallyLegal(state, { kind: 'move', from, to }))) ||
+  return fusions(state).some(([from, ...others]) => reallyLegal(state, { kind: 'fuse', from, others })) ||
+    mine.some(from => targets(state, from).some(to => reallyLegal(state, { kind: 'move', from, to }))) ||
     mine.some(from => (canQuark(state, from) && reallyLegal(state, { kind: 'quark', from })) ||
       splitTargets(state, from).some(a => splitTargets(state, from, a).some(b => reallyLegal(state, { kind: 'split', from, to: [a, b], real: a }))));
 }
@@ -266,6 +293,7 @@ function collapse(state, sq) {
 //   { kind: 'move', from, to }
 //   { kind: 'split', from, to: [a, b], real }      real: which of the two, when the piece really is on `from`
 //   { kind: 'quark', from, flavours: [left, middle, right] }
+//   { kind: 'fuse', from, others: [a, b], into }              the new piece appears on `from`
 // `blind` is for the computer's thinking: it may not know which square is real, so it never looks.
 export function play(before, move, { blind = false } = {}) {
   const state = copy(before);
@@ -277,7 +305,8 @@ export function play(before, move, { blind = false } = {}) {
   if (!blind) {
     const offered =
       move.kind === 'move' ? targets(before, move.from).includes(move.to) :
-      move.kind === 'split' ? splitTargets(before, move.from, move.to[0]).includes(move.to[1]) : canQuark(before, move.from);
+      move.kind === 'split' ? splitTargets(before, move.from, move.to[0]).includes(move.to[1]) :
+      move.kind === 'fuse' ? canFuse(before, [move.from, ...move.others]) : canQuark(before, move.from);
     if (!offered) throw new Error('that cannot be tried');
     if (move.kind === 'split' && piece.real && !move.to.includes(move.real)) throw new Error('choose where the piece really is');
     if (!reallyLegal(before, move)) {
@@ -288,7 +317,13 @@ export function play(before, move, { blind = false } = {}) {
       return { state, note: 'Not legal again: the turn is lost.', refused: true };
     }
   }
-  if (move.kind === 'quark') {
+  if (move.kind === 'fuse') {
+    if (!three(before, [move.from, ...move.others]) || !(move.into in FUSIONS)) throw new Error('cannot fuse those');
+    for (const sq of move.others) board[sq] = null;
+    board[move.from] = { ...solid(piece.c, move.into), moved: true };
+    state.quiet = 0;
+    note = `Three quarks fused into a ${FUSIONS[move.into]}.`;
+  } else if (move.kind === 'quark') {
     const sides = quarkSquares(before, move.from);
     if (!sides.length || move.flavours.length !== 3 || new Set(move.flavours).size !== 3 ||
         !move.flavours.every(f => quarkTypes(before).includes(f))) throw new Error('cannot quark that');

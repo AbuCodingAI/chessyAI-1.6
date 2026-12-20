@@ -732,6 +732,17 @@ console.log('seek times ok');
   assert.equal(q.pieceCount(q.newGame()), 32);
   assert.ok(!q.quarkTypes(q.newGame()).includes('charm'));
 
+  // fusing: three different quarks, anywhere, into a knight, bishop or rook on one of their squares
+  const loose = put({ a1: 'wk', b3: 'wup', d5: 'wtop', f2: 'wstrange', g2: 'wup', h8: 'bk' });
+  const fuse = (from, others, into) => ({ kind: 'fuse', from: at(from), others: others.map(at), into });
+  const fused = q.play(loose, fuse('d5', ['b3', 'f2'], 'r')).state;
+  assert.equal(fused.board[at('d5')].t, 'r');
+  assert.deepEqual([fused.board[at('b3')], fused.board[at('f2')], fused.turn], [null, null, 'b']);
+  assert.throws(() => q.play(loose, fuse('b3', ['g2', 'f2'], 'r')), 'two of a type');
+  assert.throws(() => q.play(loose, fuse('d5', ['b3', 'f2'], 'q')), 'no queens');
+  assert.ok(q.fusions(loose).length > 0);
+  assert.equal(q.fusions(q.newGame()).length, 0);
+
   // kings are never captured; charm does not give check; only the real square of a split piece does
   assert.ok(!names(put({ a1: 'wk', d1: 'wr', d8: 'bk' }), 'd1').includes('d8'));
   const charmed = put({ e1: 'wk', a3: 'wcharm', e8: 'bk' });
@@ -780,7 +791,7 @@ console.log('seek times ok');
     const reply = chooseMove(game, i % 2 ? 'medium' : 'easy', random, refused);
     if (!reply) break;
     const result = q.play(game, reply);
-    refused = result.refused && result.state.turn === game.turn ? [`${reply.kind} ${reply.from} ${reply.to ?? ''}`] : [];
+    refused = result.refused && result.state.turn === game.turn ? [`${reply.kind} ${reply.from} ${reply.to ?? ''} ${reply.others ?? ''}`] : [];
     game = result.state;
   }
   console.log(`quantum ok (${Date.now() - started} ms of bot play)`);

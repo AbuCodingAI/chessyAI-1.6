@@ -1,6 +1,6 @@
 // The Quantum Chess screen
 import { pieceElement } from './board.js';
-import { newGame, play, targets, splitTargets, canQuark, quarkSquares, seenCheck, kingSquare, squareName, quarkTypes, FLAVOURS, MAX_SPLIT, CHARM_BELOW } from './quantum/rules.js';
+import { newGame, play, targets, splitTargets, canQuark, quarkSquares, seenCheck, kingSquare, squareName, quarkTypes, fusions, FUSIONS, FLAVOURS, MAX_SPLIT, CHARM_BELOW } from './quantum/rules.js';
 import { chooseMove, moveKey } from './quantum/ai.js';
 
 const $ = id => document.getElementById(id);
@@ -56,6 +56,11 @@ function choices() {
   if (choosing) return picked;
   if (mode === 'split') return splitTargets(state, from, picked[0]);
   if (mode === 'quark') return quarkSquares(state, from);
+  if (mode === 'fuse') { // the rest of a set of three; with all three chosen, where the piece appears
+    const chosen = [from, ...picked];
+    const sets = fusions(state).filter(set => chosen.every(sq => set.includes(sq)));
+    return chosen.length < 3 ? [...new Set(sets.flat())].filter(sq => !chosen.includes(sq)) : sets.map(set => set[0]);
+  }
   return targets(state, from);
 }
 
@@ -63,6 +68,11 @@ function tap(sq) {
   if (state.over || botTurn()) return;
   const piece = state.board[sq];
   if (choices().includes(sq)) {
+    if (mode === 'fuse') {
+      if (picked.length === 2) return commit({ kind: 'fuse', from: sq, others: [from, ...picked].filter(s => s !== sq), into: $('quantum-into').value });
+      picked.push(sq);
+      return render();
+    }
     if (mode === 'move') return commit({ kind: 'move', from, to: sq });
     if (mode === 'quark') return commit({ kind: 'quark', from, flavours: [0, 1, 2].map(i => $(`quark-${i}`).value) });
     if (choosing) return commit({ kind: 'split', from, to: picked, real: sq });
@@ -76,6 +86,7 @@ function tap(sq) {
     if (piece?.c === state.turn) {
       if (mode === 'quark' && !canQuark(state, sq)) note = 'That piece cannot be quarked: it needs an empty square both left and right of it, and pawns, kings, quarks and split pieces never can.';
       else if (mode === 'split' && splitTargets(state, sq).length < 2) note = `That piece cannot split: it needs two empty squares to go to, at most ${MAX_SPLIT} places in all, and kings never split.`;
+      else if (mode === 'fuse' && !fusions(state).some(set => set.includes(sq))) note = 'Fusing takes three of your quarks of different types, none of them split.';
       else { from = sq; note = ''; }
     }
   }
@@ -88,6 +99,8 @@ function instruction() {
   const who = color(state.turn);
   if (choosing) return opponent === 'human' ? `Other player, look away. ${who}: tap where the piece really is.` : 'Tap the square where your piece really is. It stays secret.';
   if (from === null) return `${seenCheck(state) ? 'Check! ' : ''}${who} to move. Tap a piece${mode === 'move' ? '' : ` to ${mode}`}.`;
+  if (mode === 'fuse') return picked.length < 2 ? `${who}: tap quarks of two other types (${picked.length + 1} of 3 chosen).` :
+    `${who}: choose the new piece, then tap the one of the three squares where it appears.`;
   if (mode === 'split') return `${who}: tap two empty squares (${picked.length} chosen).`;
   if (mode === 'quark') return `${who}: pick three different types${quarkTypes(state).includes('charm') ? '' : ` (charm needs fewer than ${CHARM_BELOW} pieces)`}, then tap a highlighted square.`;
   return `${who}: tap where to go.`;
@@ -109,7 +122,7 @@ function render() {
       let label = squareName(sq);
       if (sq === from) square.classList.add('selected');
       if (sq === checked) square.classList.add('check');
-      if (picked.includes(sq)) square.classList.add('hint');
+      if (picked.includes(sq)) square.classList.add(mode === 'fuse' ? 'selected' : 'hint');
       if (open.includes(sq)) square.classList.add(piece ? 'capture' : 'target');
       if (piece) {
         const quark = piece.t in FLAVOURS;
@@ -144,6 +157,7 @@ function render() {
   $('quantum-status').textContent = instruction();
   $('quantum-note').textContent = note;
   $('quantum-flavours').hidden = mode !== 'quark';
+  $('quantum-fuse').hidden = mode !== 'fuse';
   const allowed = quarkTypes(state);
   const selects = [...$('quantum-flavours').children];
   for (const select of selects) {
@@ -154,6 +168,7 @@ function render() {
 }
 
 export function initQuantum() {
+  $('quantum-into').append(...Object.entries(FUSIONS).map(([t, name]) => new Option(name, t)));
   $('quantum-flavours').append(...[0, 1, 2].map(i => {
     const select = Object.assign(document.createElement('select'), { id: `quark-${i}`, ariaLabel: `${['Left', 'Middle', 'Right'][i]} quark` });
     select.append(...Object.keys(FLAVOURS).map(f => new Option(f, f)));

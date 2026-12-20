@@ -1,6 +1,6 @@
 // The Quantum Chess bot: a small alpha-beta search. It plays fair: it never looks at which square of a
 // split piece is real, and counts each square for its share of the piece.
-import { play, targets, seenTargets, splitTargets, canQuark, quarkTypes } from './rules.js';
+import { play, targets, seenTargets, splitTargets, canQuark, quarkTypes, fusions } from './rules.js';
 
 const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000, up: 330, down: 300, top: 330, bottom: 230, charm: 260, strange: 300 };
 const DEPTH = { easy: 1, medium: 2, hard: 3 };
@@ -44,7 +44,7 @@ function search(state, depth, alpha, beta) {
 }
 
 // `refused` are moves the umpire has already turned down this turn
-export const moveKey = move => `${move.kind} ${move.from} ${move.to ?? ''}`;
+export const moveKey = move => `${move.kind} ${move.from} ${move.to ?? ''} ${move.others ?? ''}`;
 
 export function chooseMove(state, level = 'medium', random = Math.random, refused = []) {
   let list = moves(state);
@@ -63,6 +63,11 @@ export function chooseMove(state, level = 'medium', random = Math.random, refuse
       list.push({ kind: 'quark', from, flavours: [0, 1, 2].map(() => left.splice(Math.floor(random() * left.length), 1)[0]) });
     }
   });
+  const sets = fusions(state);
+  if (sets.length && (must || random() < 0.5)) {
+    const [from, ...others] = pick(sets, random);
+    for (const into of ['n', 'b', 'r']) list.push({ kind: 'fuse', from, others, into });
+  }
   let best = null, bestValue = -Infinity;
   for (const move of list) {
     if (refused.includes(moveKey(move))) continue;

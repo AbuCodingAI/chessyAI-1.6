@@ -848,8 +848,10 @@
             <button type="button" data-quantum-mode="move">Move</button>
             <button type="button" data-quantum-mode="split">Split</button>
             <button type="button" data-quantum-mode="quark">Quark</button>
+            <button type="button" data-quantum-mode="fuse">Fuse</button>
           </div>
           <div class="inline" id="quantum-flavours" hidden></div>
+          <label class="field" id="quantum-fuse" hidden>Fuse into <select id="quantum-into"></select></label>
           <button type="button" id="quantum-new">New game</button>
           <details>
             <summary>Rules</summary>
@@ -859,6 +861,7 @@
             <p><strong>Measuring:</strong> capture the right square and the piece is gone. Capture a wrong one and you get nothing. A split piece that captures or promotes must really be there, or it vanishes.</p>
             <p><strong>Pawns</strong> teleport forward through other pawns without capturing them.</p>
             <p><strong>Quark:</strong> a turn turns any piece but a king or pawn into 3 quarks of three different types that you pick. Charm can only be made with fewer than 16 pieces on the board. The squares left and right of it must both be empty: the quarks take left, middle and right.</p>
+            <p><strong>Fuse:</strong> a turn turns any three of your quarks of different types into a knight, bishop or rook, on one of their squares. Split quarks cannot fuse.</p>
             <ul>
               <li><strong>Up / Down:</strong> slide straight forward / backward, or sideways.</li>
               <li><strong>Top / Bottom:</strong> slide forward / backward, straight or diagonally.</li>
