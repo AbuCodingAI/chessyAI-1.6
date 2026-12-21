@@ -747,3 +747,8 @@ body[data-bg="nebula"]:not(.dark) .player .clock:not(.active) { color: #14203a; 
 .square .chance { position: absolute; top: 1px; right: 2px; z-index: 2; padding: 0 .25em; border-radius: .4em; background: #7b3fc9; color: #fff;
   font: 700 clamp(8px, 2cqw, 13px) system-ui, sans-serif; pointer-events: none; }
 .square.real::before { content: ""; position: absolute; left: 6%; bottom: 6%; width: 12%; aspect-ratio: 1; border-radius: 50%; background: #18a558; z-index: 2; }
+
+/* Lesson cards are tall buttons: the pill shape of other buttons would cut into their left-aligned text */
+#lesson-list button.lesson-card { border-radius: 1.25rem; padding: 1.25rem 1.5rem; }
+
+#quantum-new { margin-top: .75rem; }
