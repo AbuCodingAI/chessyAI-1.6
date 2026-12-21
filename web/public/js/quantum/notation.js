@@ -2,7 +2,8 @@
 //   Nf3, exd5, Ue4, Boxd3 ...  ordinary moves; quarks are C U D T Bo S
 //   Qd4/e4                      a split: the square the piece is really on comes first
 //   N=CUBo                      quarking: the types left, middle and right
-//   CUdBo=R                     fusing; a file (or rank) says which quark, when there are two of a type
+//   CUdBo=Rd4                   fusing, and where the new piece is; a file (or rank) before a quark
+//                               says which one, when there are two of a type
 import { targets, canQuark, fusions, inCheck, squareName } from './rules.js';
 
 export const LETTERS = { p: '', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K', charm: 'C', up: 'U', down: 'D', top: 'T', bottom: 'Bo', strange: 'S' };
@@ -33,7 +34,7 @@ export function notate(before, move, after) {
     const usable = new Set(fusions(before).flat());
     const parts = [move.from, ...move.others].sort((a, b) => ORDER.indexOf(before.board[a].t) - ORDER.indexOf(before.board[b].t))
       .map(sq => which(sq, alike(before, sq).filter(s => usable.has(s))) + LETTERS[before.board[sq].t]);
-    return `${parts.join('')}=${LETTERS[move.into]}${end}`;
+    return `${parts.join('')}=${LETTERS[move.into]}${squareName(move.from)}${end}`;
   }
   if (move.kind === 'split') {
     const [a, b] = move.real === move.to[1] ? [move.to[1], move.to[0]] : move.to;
