@@ -2,6 +2,7 @@
 import { pieceElement } from './board.js';
 import { newGame, play, targets, splitTargets, canQuark, quarkSquares, seenCheck, kingSquare, squareName, quarkTypes, fusions, FUSIONS, FLAVOURS, MAX_SPLIT, CHARM_BELOW } from './quantum/rules.js';
 import { chooseMove, moveKey } from './quantum/ai.js';
+import { notate, moveText } from './quantum/notation.js';
 
 const $ = id => document.getElementById(id);
 const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -15,6 +16,7 @@ let from = null;    // the chosen piece
 let picked = [];    // squares chosen for a split or a quark
 let choosing = false; // waiting for the owner to say where a split piece really is
 let note = '';
+let record = []; // the moves in notation, shown only once the game is over
 let timer = null;
 
 const botTurn = () => opponent !== 'human' && state.turn === 'b';
@@ -25,15 +27,23 @@ function restart() {
   state = newGame();
   opponent = $('quantum-opponent').value;
   note = '';
+  record = [];
   mode = 'move';
   reset();
   render();
+}
+
+// Called before `state` moves on. A refused try is not written down unless it lost the turn.
+function keep(move, result) {
+  if (!result.refused) record.push(notate(state, move, result.state));
+  else if (result.state.turn !== state.turn) record.push('--');
 }
 
 function botMove(refused = []) {
   const reply = chooseMove(state, opponent, Math.random, refused);
   if (!reply) return;
   const result = play(state, reply);
+  keep(reply, result);
   state = result.state;
   if (result.refused && botTurn()) return botMove([...refused, moveKey(reply)]);
   note = result.refused ? 'Black tried two illegal moves and lost the turn.' :
@@ -43,6 +53,7 @@ function botMove(refused = []) {
 
 function commit(move) {
   const result = play(state, move);
+  keep(move, result);
   ({ state, note } = result);
   if (!result.refused) mode = 'move';
   reset();
@@ -156,6 +167,8 @@ function render() {
   $('quantum-board').replaceChildren(...squares);
   $('quantum-status').textContent = instruction();
   $('quantum-note').textContent = note;
+  $('quantum-record').hidden = !state.over;
+  $('quantum-moves').textContent = state.over ? moveText(record) : '';
   $('quantum-flavours').hidden = mode !== 'quark';
   $('quantum-fuse').hidden = mode !== 'fuse';
   const allowed = quarkTypes(state);
@@ -187,6 +200,8 @@ export function initQuantum() {
     button.onclick = () => { mode = button.dataset.quantumMode; if (!choosing) reset(); render(); };
   }
   $('quantum-new').onclick = restart;
+  $('quantum-copy').onclick = () => navigator.clipboard.writeText(moveText(record)).then(
+    () => { $('quantum-copy').textContent = 'Copied'; setTimeout(() => { $('quantum-copy').textContent = 'Copy moves'; }, 1500); });
   $('quantum-opponent').onchange = restart;
 }
 

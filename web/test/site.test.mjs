@@ -796,3 +796,27 @@ console.log('seek times ok');
   }
   console.log(`quantum ok (${Date.now() - started} ms of bot play)`);
 }
+
+// Quantum Chess notation
+{
+  const q = await loadSite('quantum/rules.js');
+  const { notate, moveText } = await loadSite('quantum/notation.js');
+  const at = q.squareIndex;
+  const put = pieces => {
+    const state = q.newGame();
+    state.board.fill(null);
+    for (const [name, code] of Object.entries(pieces)) state.board[at(name)] = { c: code[0], t: code.slice(1), group: null, p: 1, real: true, moved: true };
+    return state;
+  };
+  const said = (state, move) => notate(state, move, q.play(state, move).state);
+  assert.equal(said(put({ a1: 'wk', d4: 'wn', h7: 'bk' }), { kind: 'quark', from: at('d4'), flavours: ['charm', 'up', 'bottom'] }), 'N=CUBo');
+  const split = { kind: 'split', from: at('d1'), to: [at('e2'), at('d4')], real: at('d4') };
+  assert.equal(said(put({ a1: 'wk', d1: 'wq', h7: 'bk' }), split), 'Qd4/e2');
+  const fuse = { kind: 'fuse', from: at('d5'), others: [at('b3'), at('c4')], into: 'r' };
+  assert.equal(said(put({ a1: 'wk', d5: 'wbottom', b3: 'wcharm', c4: 'wup', h7: 'bk' }), fuse), 'CUBo=R');
+  assert.equal(said(put({ a1: 'wk', d5: 'wbottom', g5: 'wbottom', b3: 'wcharm', c4: 'wup', h7: 'bk' }), fuse), 'CUdBo=R');
+  assert.equal(said(put({ a1: 'wk', d1: 'wr', g8: 'bk', f7: 'bp', g7: 'bp', h7: 'bp' }), { kind: 'move', from: at('d1'), to: at('d8') }), 'Rd8#');
+  assert.equal(said(q.newGame(), { kind: 'move', from: at('e2'), to: at('e4') }), 'e4');
+  assert.equal(moveText(['e4', 'e5', 'Nf3']), '1. e4 e5 2. Nf3');
+  console.log('quantum notation ok');
+}

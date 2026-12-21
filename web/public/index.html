@@ -853,6 +853,10 @@
           <div class="inline" id="quantum-flavours" hidden></div>
           <label class="field" id="quantum-fuse" hidden>Fuse into <select id="quantum-into"></select></label>
           <button type="button" id="quantum-new">New game</button>
+          <div id="quantum-record" hidden>
+            <p id="quantum-moves"></p>
+            <button type="button" id="quantum-copy">Copy moves</button>
+          </div>
           <details>
             <summary>Rules</summary>
             <p>Checkmate the king to win; kings are never captured. Only the square where a split piece really is gives check, but the check warning shows for every square it might be on. Charm quarks cannot give check.</p>
@@ -862,6 +866,7 @@
             <p><strong>Pawns</strong> teleport forward through other pawns without capturing them.</p>
             <p><strong>Quark:</strong> a turn turns any piece but a king or pawn into 3 quarks of three different types that you pick. Charm can only be made with fewer than 16 pieces on the board. The squares left and right of it must both be empty: the quarks take left, middle and right.</p>
             <p><strong>Fuse:</strong> a turn turns any three of your quarks of different types into a knight, bishop or rook, on one of their squares. Split quarks cannot fuse.</p>
+            <p><strong>Notation</strong> (shown when the game ends): quarks are C, U, D, T, Bo and S. Qd4/e4 is a split, real square first. N=CUBo is quarking. CUdBo=R is fusing, where d says which Bo when there are two. -- is a turn lost to two refused moves.</p>
             <ul>
               <li><strong>Up / Down:</strong> slide straight forward / backward, or sideways.</li>
               <li><strong>Top / Bottom:</strong> slide forward / backward, straight or diagonally.</li>
