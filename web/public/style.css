@@ -375,13 +375,10 @@ body.gameview.focus .panel { width: 15.625rem; }
 body.gameview.focus :is(.moves, #review-report, #eval-graph, #review-speed, #review-again, #setup .muted),
 body.gameview.focus #review .panel > label.field, body.gameview.focus .chat p:not(:first-child) { display: none; }
 
-/* Theatre mode: a big board on a dark stage */
-body.gameview.theatre { --bg: #0b0b0d; --surface: #18181b; --raised: #232327; --text: #ececef; --muted: #9c9ca3;
-  --line: #34343a; --shadow: none; color-scheme: dark; background: var(--bg); }
+/* Theatre mode: a big board and nothing else, in whatever style and background the player has chosen */
 body.gameview.theatre header { display: none; }
 body.gameview.theatre main { max-width: none; padding: .8rem 1.25rem; }
 body.gameview.theatre .table { width: min(calc(100vw - 29.375rem), calc(100vh - 8.4375rem)); max-width: none; }
-body.gameview.theatre .board { box-shadow: 0 0 60px rgb(0 0 0 / .8); }
 @media (max-width: 820px) {
   body.gameview.theatre .table { width: min(100%, calc(100vh - 160px)); }
   body.gameview.theatre .game { flex-direction: column; align-items: center; }
@@ -443,7 +440,6 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 
 /* Page backgrounds sit behind everything, under the colour of the style */
 body[data-bg]::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg-art); pointer-events: none; }
-body.gameview.theatre::before { display: none; }
 .bg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: .5rem; margin: .4rem 0; }
 .bg-tile { aspect-ratio: 3 / 2; padding: 0; display: flex; align-items: flex-end; overflow: hidden; background: var(--raised); }
 .bg-tile span { width: 100%; padding: .15rem .3rem; font-size: .7rem; font-weight: 600; color: #fff; background: rgb(0 0 0 / .5); }
