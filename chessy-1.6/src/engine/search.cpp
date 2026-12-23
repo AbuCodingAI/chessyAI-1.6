@@ -1,4 +1,5 @@
 #include "search.h"
+#include "tablebase.h"
 #include "evaluator.h"
 
 #include <algorithm>
@@ -12,6 +13,20 @@ namespace {
 constexpr int SEE_VALUE[7] = {0, 100, 320, 330, 500, 950, 20000};
 
 constexpr int HISTORY_MAX = 16384;
+
+// A position the tablebase knows to be won is worth this much, less the distance to it. That is above any
+// evaluation and below a mate score.
+constexpr int TB_WIN_SCORE = 20000;
+
+// Looks the position up when it is in the tablebase. Only right after a capture or a pawn move
+// (the 50-move counter is zero), which is when positions enter the tables.
+bool tablebaseScore(const Board& board, int ply, int& score) {
+    if (board.getHalfmoveClock() != 0 || !tablebase::covers(board)) return false;
+    int wdl;
+    if (!tablebase::probeWdl(board, wdl)) return false;
+    score = wdl == 2 ? TB_WIN_SCORE - ply : wdl == -2 ? -TB_WIN_SCORE + ply : 0;
+    return true;
+}
 
 // Ordering bands, highest first
 constexpr int ORDER_TT = 10000000;
@@ -260,6 +275,25 @@ SearchResult Search::think(Board& board, const SearchLimits& newLimits, bool ver
     result.bestMove = rootMoves[0];
     rootBestMove = Move();
 
+    // An ending in the tablebase: a win is played straight out, otherwise the search chooses
+    // between the moves that keep the result (so a draw is still played for the opponent's mistakes)
+    tablebase::RootResult tb;
+    if (limits.excludeRoot.empty() && tablebase::probeRoot(board, tb) && !tb.best.empty()) {
+        if (tb.wdl >= 1 || tb.wdl <= -2) {
+            result.bestMove = tb.best.front();
+            result.score = tb.wdl >= 1 ? (tb.wdl == 2 ? TB_WIN_SCORE : 1) : -TB_WIN_SCORE;
+            result.depth = 1;
+            if (verbose) {
+                std::cout << "info depth 1 score cp " << result.score << " nodes 0 pv "
+                          << movegen::toUci(result.bestMove) << " string tablebase" << std::endl;
+            }
+            return result;
+        }
+        for (const Move& m : rootMoves) {
+            if (std::find(tb.best.begin(), tb.best.end(), m) == tb.best.end()) limits.excludeRoot.push_back(m);
+        }
+    }
+
     const int maxDepth = std::max(1, std::min(limits.depth, MAX_PLY - 1));
     int score = 0;
 
@@ -342,6 +376,8 @@ int Search::negamax(Board& board, int depth, int ply, int alpha, int beta, bool 
         if (board.getHalfmoveClock() >= 100 && (!inCheck || movegen::hasLegalMove(board))) return 0;
         if (board.isRepetition(ply) || board.isInsufficientMaterial()) return 0;
         if (ply >= MAX_PLY - 1) return inCheck ? 0 : evaluateAt(board, ply);
+        int tbValue;
+        if (tablebaseScore(board, ply, tbValue)) return tbValue;
 
         // Mate distance pruning: a shorter mate is already known
         alpha = std::max(alpha, -SCORE_MATE + ply);
@@ -535,6 +571,8 @@ int Search::quiescence(Board& board, int ply, int alpha, int beta) {
     const bool inCheck = board.inCheck();
     if (board.isInsufficientMaterial() || board.isRepetition(ply)) return 0;
     if (ply >= MAX_PLY - 1) return inCheck ? 0 : evaluateAt(board, ply);
+    int tbValue;
+    if (tablebaseScore(board, ply, tbValue)) return tbValue;
 
     const bool pvNode = beta - alpha > 1;
     const uint64_t hash = board.getHash();

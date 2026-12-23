@@ -58,6 +58,7 @@ folder above the executable, or from the path in `CHESSY_NET`.
 | `UseNNUE` | true | `false` switches to the hand-written evaluation |
 | `EvalFile` | found automatically | Network file to load |
 | `Move Overhead` | 30 | Milliseconds reserved per move for delays |
+| `SyzygyPath` | `<auto>` | Folder of Syzygy endgame tables. By default `tablebases/` next to the engine is used when it exists |
 
 The engine searches on a single thread.
 
@@ -191,7 +192,7 @@ training error does not always mean stronger play.
 
 ```
 src/chess/      bitboards, board, move generation
-src/engine/     search, transposition table, hand-written evaluation, UCI
+src/engine/     search, transposition table, hand-written evaluation, tablebase probing, UCI
 src/neural/     network inference
 src/training/   data generation, trainer, benchmark, Stockfish connection
 tools/          matches, self-play, the browser board and the puzzle maker
@@ -208,3 +209,16 @@ data/           training positions (not committed)
 
 A plain `--train` run replaces `chessy-1.6.nnue` with a network trained from
 scratch on `data/positions.bin`, without the self-play gain.
+
+## Endgame tablebases
+
+With Syzygy tables on disk the engine plays every ending of up to that many pieces perfectly: a won ending is
+played out of the tables (fastest win first), a drawn or lost one is searched among the moves that keep the
+result, and the search stops at any position it can look up (so it also steers into won endings from one
+piece more). Reading the files uses [Fathom](https://github.com/jdart1/Fathom) (MIT, in `third_party/fathom`).
+
+    ./tools/get_tablebases.sh        # 3, 4 and 5 pieces, about 1 GB, into tablebases/
+    ./tools/test_tablebase.sh        # checks the engine against known endings
+
+Six-piece tables are about 150 GB and seven-piece ones are far larger; set `SyzygyPath` to use them. The
+WebAssembly build has no files to read, so the website asks the Lichess tablebase service instead (7 pieces).

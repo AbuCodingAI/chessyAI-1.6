@@ -2,6 +2,7 @@
 
 #include "../chess/moves.h"
 #include "search.h"
+#include "tablebase.h"
 
 #include <algorithm>
 #include <atomic>
@@ -18,6 +19,7 @@ public:
     UciSession(nnue::Network* initial, const std::string& path) : networkPath(path) {
         if (initial) network = std::make_unique<nnue::Network>(*initial);
         search = std::make_unique<Search>(activeNetwork(), 64);
+        loadTablebases("<auto>");
     }
 
     ~UciSession() { stopSearch(); }
@@ -92,6 +94,7 @@ private:
                   << "option name EvalFile type string default "
                   << (networkPath.empty() ? "<empty>" : networkPath) << "\n"
                   << "option name Move Overhead type spin default 30 min 0 max 5000\n"
+                  << "option name SyzygyPath type string default <auto>\n"
                   << "uciok" << std::endl;
         std::cout << "info string evaluation: "
                   << (activeNetwork() ? "network " + networkPath : std::string("classical"))
@@ -103,6 +106,21 @@ private:
         stopRequested = true;
         search->stop();
         worker.join();
+    }
+
+    // Syzygy tables: the folder given, or by default a "tablebases" folder next to where the engine is run from
+    void loadTablebases(const std::string& path) {
+        int largest = 0;
+        if (path.empty() || path == "<auto>") {
+            for (const char* folder : {"tablebases", "../tablebases", "../../tablebases"}) {
+                largest = tablebase::init(folder);
+                if (largest) break;
+            }
+        } else {
+            largest = tablebase::init(path);
+        }
+        if (largest) std::cout << "info string tablebases for up to " << largest << " pieces" << std::endl;
+        else if (!path.empty() && path != "<auto>") std::cout << "info string no tablebases found in " << path << std::endl;
     }
 
     void setOption(std::istringstream& ss) {
@@ -130,6 +148,8 @@ private:
                 } else {
                     std::cout << "info string cannot load network " << value << std::endl;
                 }
+            } else if (name == "SyzygyPath") {
+                loadTablebases(value);
             } else if (name == "Move Overhead") {
                 moveOverhead = std::max(0, std::min(5000, std::stoi(value)));
             } else {

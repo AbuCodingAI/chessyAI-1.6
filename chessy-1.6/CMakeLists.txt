@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Chessy-1.6 CXX)
+project(Chessy-1.6 C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,7 +14,7 @@ option(CHESSY_AVX2 "Compile for AVX2-capable x86-64 CPUs" ON)
 
 # No external dependencies: the neural network, its trainer and the JSON config
 # parser are all built in.
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fathom)
 
 set(SOURCES
     src/main.cpp
@@ -23,7 +23,9 @@ set(SOURCES
     src/chess/moves.cpp
     src/engine/evaluator.cpp
     src/engine/search.cpp
+    src/engine/tablebase.cpp
     src/engine/transposition.cpp
+    third_party/fathom/tbprobe.c
     src/engine/uci.cpp
     src/neural/nnue.cpp
     src/training/benchmark.cpp

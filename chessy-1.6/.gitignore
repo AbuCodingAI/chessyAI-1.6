@@ -6,3 +6,4 @@ build-linux/
 __pycache__/
 # Built engine for Linux / macOS
 bin/chessy-1.6
+tablebases/
