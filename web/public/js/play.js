@@ -336,7 +336,9 @@ async function botTurn() {
   try {
     // The full-strength bot plays endgames of 7 pieces or fewer perfectly, from the tablebase
     if (current.plays === 'max' && current.variant === 'standard' && !current.fenStart) {
-      const best = await tablebase.bestMove(current.game.fen(), { timeout: 2500 });
+      const fen = current.game.fen();
+      // 8 pieces: a capture into a won ending of 7 beats anything the search can see
+      const best = tablebase.pieceCount(fen) === 8 ? await tablebase.winningCapture(fen, { timeout: 2500 }) : await tablebase.bestMove(fen, { timeout: 2500 });
       if (best && current.game.moves({ verbose: true }).some(m => m.from + m.to + (m.promotion || '') === best)) reply = { move: best };
     }
     reply ??= await engine.botMove({

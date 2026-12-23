@@ -1,3 +1,5 @@
+import { setEvalMode } from './evalmode.js';
+
 // Everything kept between visits. Key names match earlier versions of the site,
 // so returning players keep their records.
 function read(key, defaults) {
@@ -16,12 +18,19 @@ export const settings = read('chessSettings', {
   coordinates: true, animations: true, autoPromote: 'queen',
   focusMode: false, theatreMode: false, volume: 0.6, autoFlip: false, showCaptured: true,
   highlightLast: true, confirmResign: true, notifyTurn: true,
+  evalMode: 'chessy', evalRating: 0, // evalRating 0: use the rating of the linked Lichess account, or the one on the profile
 });
 export const profile = read('chessProfile', {
   username: 'ChessPlayer', avatar: '👤', memberSince: new Date().getFullYear(),
   rapidRating: 1200, blitzRating: 1200, bulletRating: 1200,
   lichess: null, // the linked Lichess account, see sync.js
 });
+// Tells the evaluation display which kind of evaluation to show, and for what rating
+export function applyEvalMode() {
+  const rating = settings.evalRating > 0 ? settings.evalRating :
+    profile.lichess?.ratings?.rapid?.rating ?? profile.lichess?.ratings?.blitz?.rating ?? profile.rapidRating;
+  setEvalMode(settings.evalMode, rating);
+}
 export const stats = read('chessStats', {
   gamesPlayed: 0, wins: 0, losses: 0, draws: 0, totalMoves: 0, streak: 0,
 });

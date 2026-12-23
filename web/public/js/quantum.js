@@ -3,11 +3,19 @@ import { pieceElement } from './board.js';
 import { newGame, play, targets, splitTargets, canQuark, quarkSquares, seenCheck, kingSquare, squareName, quarkTypes, fusions, FUSIONS, FLAVOURS, MAX_SPLIT, CHARM_BELOW } from './quantum/rules.js';
 import { chooseMove, moveKey } from './quantum/ai.js';
 import { notate, moveText } from './quantum/notation.js';
+import { t } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const SIGNS = { up: '↑', down: '↓', top: '⇈', bottom: '⇊', charm: '⇔', strange: '♘' };
-const color = c => (c === 'w' ? 'White' : 'Black');
+const color = c => t(c === 'w' ? 'White' : 'Black');
+// A sentence from the language file, with its {blanks} filled in
+const say = (text, values = {}) => t(text).replace(/\{(\w+)\}/g, (_, name) => values[name]);
+// What the rules say, in the player's language ("Three quarks fused into a rook." has the piece in it)
+const rule = text => {
+  const fused = /^Three quarks fused into a (\w+)\.$/.exec(text);
+  return fused ? say('Three quarks fused. New piece: {piece}.', { piece: t(fused[1]) }) : t(text);
+};
 
 let state = newGame();
 let opponent = 'easy';
@@ -46,15 +54,17 @@ function botMove(refused = []) {
   keep(reply, result);
   state = result.state;
   if (result.refused && botTurn()) return botMove([...refused, moveKey(reply)]);
-  note = result.refused ? 'Black tried two illegal moves and lost the turn.' :
-    `Black played ${reply.kind === 'move' ? `${squareName(reply.from)}–${squareName(reply.to)}` : `a ${reply.kind} from ${squareName(reply.from)}`}. ${result.note}`;
+  const played = reply.kind === 'move' ? say('Black played {from}–{to}.', { from: squareName(reply.from), to: squareName(reply.to) }) :
+    say(`Black played a ${reply.kind} from {square}.`, { square: squareName(reply.from) });
+  note = result.refused ? t('Black tried two illegal moves and lost the turn.') : `${played} ${rule(result.note)}`;
   render();
 }
 
 function commit(move) {
   const result = play(state, move);
   keep(move, result);
-  ({ state, note } = result);
+  state = result.state;
+  note = rule(result.note);
   if (!result.refused) mode = 'move';
   reset();
   render();
@@ -95,9 +105,9 @@ function tap(sq) {
   } else {
     reset();
     if (piece?.c === state.turn) {
-      if (mode === 'quark' && !canQuark(state, sq)) note = 'That piece cannot be quarked: it needs an empty square both left and right of it, and pawns, kings, quarks and split pieces never can.';
-      else if (mode === 'split' && splitTargets(state, sq).length < 2) note = `That piece cannot split: it needs two empty squares to go to, at most ${MAX_SPLIT} places in all, and kings never split.`;
-      else if (mode === 'fuse' && !fusions(state).some(set => set.includes(sq))) note = 'Fusing takes three of your quarks of different types, none of them split.';
+      if (mode === 'quark' && !canQuark(state, sq)) note = t('That piece cannot be quarked: it needs an empty square both left and right of it, and pawns, kings, quarks and split pieces never can.');
+      else if (mode === 'split' && splitTargets(state, sq).length < 2) note = say('That piece cannot split: it needs two empty squares to go to, at most {n} places in all, and kings never split.', { n: MAX_SPLIT });
+      else if (mode === 'fuse' && !fusions(state).some(set => set.includes(sq))) note = t('Fusing takes three of your quarks of different types, none of them split.');
       else { from = sq; note = ''; }
     }
   }
@@ -105,16 +115,17 @@ function tap(sq) {
 }
 
 function instruction() {
-  if (state.over) return state.winner ? `Checkmate. ${color(state.winner)} wins.` : 'Draw.';
-  if (botTurn()) return 'Black is thinking…';
+  if (state.over) return state.winner ? say('Checkmate. {who} wins.', { who: color(state.winner) }) : t('Draw.');
+  if (botTurn()) return t('Black is thinking…');
   const who = color(state.turn);
-  if (choosing) return opponent === 'human' ? `Other player, look away. ${who}: tap where the piece really is.` : 'Tap the square where your piece really is. It stays secret.';
-  if (from === null) return `${seenCheck(state) ? 'Check! ' : ''}${who} to move. Tap a piece${mode === 'move' ? '' : ` to ${mode}`}.`;
-  if (mode === 'fuse') return picked.length < 2 ? `${who}: tap quarks of two other types (${picked.length + 1} of 3 chosen).` :
-    `${who}: choose the new piece, then tap the one of the three squares where it appears.`;
-  if (mode === 'split') return `${who}: tap two empty squares (${picked.length} chosen).`;
-  if (mode === 'quark') return `${who}: pick three different types${quarkTypes(state).includes('charm') ? '' : ` (charm needs fewer than ${CHARM_BELOW} pieces)`}, then tap a highlighted square.`;
-  return `${who}: tap where to go.`;
+  if (choosing) return opponent === 'human' ? say('Other player, look away. {who}: tap where the piece really is.', { who }) : t('Tap the square where your piece really is. It stays secret.');
+  if (from === null) return `${seenCheck(state) ? `${t('Check!')} ` : ''}${say(mode === 'move' ? '{who} to move. Tap a piece.' : `{who} to move. Tap a piece to ${mode}.`, { who })}`;
+  if (mode === 'fuse') return picked.length < 2 ? say('{who}: tap quarks of two other types ({n} of 3 chosen).', { who, n: picked.length + 1 }) :
+    say('{who}: choose the new piece, then tap the one of the three squares where it appears.', { who });
+  if (mode === 'split') return say('{who}: tap two empty squares ({n} chosen).', { who, n: picked.length });
+  if (mode === 'quark') return quarkTypes(state).includes('charm') ? say('{who}: pick three different types, then tap a highlighted square.', { who }) :
+    say('{who}: pick three different types (charm needs fewer than {n} pieces), then tap a highlighted square.', { who, n: CHARM_BELOW });
+  return say('{who}: tap where to go.', { who });
 }
 
 function render() {
@@ -138,12 +149,13 @@ function render() {
       if (piece) {
         const quark = piece.t in FLAVOURS;
         const element = quark ?
-          Object.assign(document.createElement('span'), { className: `piece quark ${piece.c}`, title: `${piece.t} quark: ${FLAVOURS[piece.t]}` }) :
+          Object.assign(document.createElement('span'), { className: `piece quark ${piece.c}`, title: say('{quark} quark: {rule}', { quark: t(piece.t), rule: t(FLAVOURS[piece.t]) }) }) :
           pieceElement({ color: piece.c, type: piece.t });
         if (quark) element.append(Object.assign(document.createElement('b'), { textContent: SIGNS[piece.t] }),
-          Object.assign(document.createElement('small'), { textContent: piece.t }));
+          Object.assign(document.createElement('small'), { textContent: t(piece.t) }));
         square.append(element);
-        label += `, ${color(piece.c).toLowerCase()} ${quark ? `${piece.t} quark` : NAMES[piece.t]}`;
+        const side = color(piece.c).toLowerCase();
+        label += `, ${quark ? say('{quark} quark, {side}', { quark: t(piece.t), side }) : say('{piece}, {side}', { piece: t(NAMES[piece.t]), side })}`;
         if (piece.group) {
           element.classList.add('unsure');
           const chance = `${Math.round(piece.p * 100)}%`;
@@ -181,10 +193,10 @@ function render() {
 }
 
 export function initQuantum() {
-  $('quantum-into').append(...Object.entries(FUSIONS).map(([t, name]) => new Option(name, t)));
+  $('quantum-into').append(...Object.entries(FUSIONS).map(([type, name]) => new Option(t(name), type)));
   $('quantum-flavours').append(...[0, 1, 2].map(i => {
-    const select = Object.assign(document.createElement('select'), { id: `quark-${i}`, ariaLabel: `${['Left', 'Middle', 'Right'][i]} quark` });
-    select.append(...Object.keys(FLAVOURS).map(f => new Option(f, f)));
+    const select = Object.assign(document.createElement('select'), { id: `quark-${i}`, ariaLabel: t(['Left quark', 'Middle quark', 'Right quark'][i]) });
+    select.append(...Object.keys(FLAVOURS).map(f => new Option(t(f), f)));
     select.selectedIndex = [0, 2, 5][i];
     select.dataset.was = select.value;
     // the three must differ: whichever had this type takes the one just given up
@@ -201,7 +213,7 @@ export function initQuantum() {
   }
   $('quantum-new').onclick = restart;
   $('quantum-copy').onclick = () => navigator.clipboard.writeText(moveText(record)).then(
-    () => { $('quantum-copy').textContent = 'Copied'; setTimeout(() => { $('quantum-copy').textContent = 'Copy moves'; }, 1500); });
+    () => { $('quantum-copy').textContent = t('Copied'); setTimeout(() => { $('quantum-copy').textContent = t('Copy moves'); }, 1500); });
   $('quantum-opponent').onchange = restart;
 }
 

@@ -820,3 +820,50 @@ console.log('seek times ok');
   assert.equal(moveText(['e4', 'e5', 'Nf3']), '1. e4 e5 2. Nf3');
   console.log('quantum notation ok');
 }
+
+// Tablebase: with 8 pieces, the capture that leaves a won ending of 7 is found (the service is faked here)
+{
+  const tb = await loadSite('tablebase.js');
+  const real = globalThis.fetch;
+  const fen = 'r3k3/8/8/3p1n2/4P3/8/8/R3K2R w - - 0 1';
+  globalThis.fetch = async url => {
+    const asked = decodeURIComponent(String(url).split('fen=')[1]);
+    const category = asked.startsWith('r3k3/8/8/3P1n2') ? 'loss' : 'draw'; // after exd5
+    return { ok: true, json: async () => ({ category, dtz: -7, moves: [] }) };
+  };
+  try {
+    assert.equal(tb.pieceCount(fen), 8);
+    assert.equal(await tb.winningCapture(fen), 'e4d5');
+    assert.equal(await tb.winningCapture('4k3/8/8/8/8/8/8/R3K3 w - - 0 1'), null, 'only with 8 pieces');
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ category: 'draw', moves: [] }) });
+    assert.equal(await tb.winningCapture('r3k3/8/8/3p1n2/4P3/8/8/R3K2R b - - 0 1'), null, 'no capture wins');
+  } finally { globalThis.fetch = real; }
+  console.log('tablebase captures ok');
+}
+
+// Two kinds of evaluation: the engine's own, and one squeezed to what a player of your rating can use
+{
+  const ev = await loadSite('evalmode.js');
+  const { showScore } = await loadSite('analysis.js');
+  const evAgain = await loadSite('evalmode.js');
+  assert.equal(ev.ceiling(1800), 500);
+  assert.ok(ev.ceiling(1000) < ev.ceiling(1800) && ev.ceiling(1800) < ev.ceiling(2600));
+  // a huge edge is shown as a big one; a small edge hardly changes
+  assert.ok(Math.abs(ev.personalCp(9100, 1800) - 500) < 1);
+  assert.ok(Math.abs(ev.personalCp(30, 1800) - 30) < 2);
+  assert.equal(ev.personalCp(-9100, 1800), -ev.personalCp(9100, 1800));
+  assert.ok(ev.personalCp(500, 2600) > ev.personalCp(500, 1000), 'a stronger player gets more out of the same edge');
+  // the display follows the chosen mode; a mate is never changed
+  const same = await loadSite('analysis.js');
+  ev.setEvalMode('chessy', 1800);
+  assert.equal(ev.shownCp(9100), 9100);
+  ev.setEvalMode('personal', 1800);
+  assert.ok(Math.abs(ev.shownCp(9100) - 500) < 1);
+  assert.equal(ev.shownCp(32000 - 5), 32000 - 5);
+  assert.equal(showScore(9100), '+5.0');
+  assert.equal(showScore(-9100), '-5.0');
+  ev.setEvalMode('chessy', 1500);
+  assert.equal(showScore(320), '+3.2');
+  assert.equal(showScore(9100), '+91.0');
+  console.log('evaluation modes ok');
+}

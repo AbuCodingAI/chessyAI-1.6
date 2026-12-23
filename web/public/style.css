@@ -65,8 +65,8 @@ body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[ari
   background: color-mix(in srgb, var(--accent) 80%, transparent); color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 65%, white);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), 0 4px 14px color-mix(in srgb, var(--accent) 38%, transparent); }
-body.glossy button:hover:not(:disabled, .link, .square, .count.label) { background: rgb(255 255 255 / .72); }
-body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label) { background: rgb(255 255 255 / .17); }
+body.glossy button:hover:not(:disabled, .link, .square, .count.label, [aria-pressed="true"]) { background: rgb(255 255 255 / .72); }
+body.glossy.dark button:hover:not(:disabled, .link, .square, .count.label, [aria-pressed="true"]) { background: rgb(255 255 255 / .17); }
 body.glossy :is(button.primary, .bot[aria-pressed="true"], .segmented button[aria-pressed="true"], .study-positions button[aria-pressed="true"], .level-name[aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 92%, transparent); }
 body.glossy button:active:not(:disabled, .link, .square, .count.label) { transform: scale(.97); }
 

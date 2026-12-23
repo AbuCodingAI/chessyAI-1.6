@@ -18,7 +18,7 @@ import { initStudy, showStudy } from './study.js';
 import { initQuantum, showQuantum } from './quantum.js';
 import { initLanguage } from './i18n.js';
 import { Chess } from '/vendor/chess.js';
-import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast } from './store.js';
+import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast, applyEvalMode } from './store.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = {
@@ -131,6 +131,7 @@ function applySettings() {
   document.body.classList.toggle('colorblind', !!settings.colorblind);
   applyBackground();
   drawPreview();
+  applyEvalMode();
 }
 
 // A small live board in Settings, so every change shows at once
@@ -178,7 +179,7 @@ function initSettings() {
     input.onchange = () => {
       if (key === 'focusMode' || key === 'theatreMode') return toggleMode(key);
       if (key === 'language') { settings.language = input.value; save(); return location.reload(); }
-      settings[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
+      settings[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' || input.type === 'number' ? Number(input.value) : input.value;
       save();
       applySettings();
       updatePlay();
@@ -216,7 +217,7 @@ initLessons();
 initProfile();
 initModes();
 initPwa();
-initLanguage(settings.language);
+initLanguage(settings.language).then(() => { if (current === 'quantum') showQuantum(); });
 window.addEventListener('hashchange', route);
 
 // Coming back from Lichess after signing in

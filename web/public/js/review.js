@@ -8,10 +8,11 @@ import { Board } from './board.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
 import { parsePgn, splitGames, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
+import { shownCp } from './evalmode.js';
 import { ratingFrom, annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts, explainMove, moveExtras } from './tactics.js';
 import { loadOpenings, theory, bookMoves } from './openings.js';
-import { history as savedGames, pending, reviews, saveReviews, markActive, sound, profile } from './store.js';
+import { history as savedGames, pending, reviews, saveReviews, markActive, sound, profile, settings, save, applyEvalMode } from './store.js';
 import { compactReview, playerNames } from './insights-data.js';
 import { buildIndex, movesFrom } from './my-moves.js';
 import { copyText } from './modes.js';
@@ -52,6 +53,18 @@ export function initReview() {
     const fen = review?.game.fens?.[review.ply];
     if (fen) addToStudy({ fen, title: `${review.headers?.White ?? ''} vs ${review.headers?.Black ?? ''}, move ${Math.ceil(review.ply / 2)}`.trim() });
   };
+  for (const button of document.querySelectorAll('#eval-switch button')) {
+    button.onclick = () => {
+      settings.evalMode = button.dataset.eval;
+      save();
+      applyEvalMode();
+      if (review) render();
+      markEvalSwitch();
+      const select = document.querySelector('[data-setting="evalMode"]');
+      if (select) select.value = settings.evalMode;
+    };
+  }
+  markEvalSwitch();
   $('review-copy-annotated').onclick = async () => {
     const graded = notes();
     const moves = review.game.moves;
@@ -567,11 +580,15 @@ const numbered = (ply, move) => `${Math.floor(ply / 2) + 1}${move.color === 'w' 
 // What the branch panel, the board and the note show while a branch is open
 // The evaluation bar. While the next evaluation is still being worked out the bar stays where it was
 // (dimmed) and then moves to the new value, rather than dropping back to equal.
+function markEvalSwitch() {
+  for (const button of document.querySelectorAll('#eval-switch button')) button.setAttribute('aria-pressed', String(button.dataset.eval === settings.evalMode));
+}
+
 function showEval(bar, white) {
   if (white !== undefined) review.lastWhite = white;
   const shown = white ?? review.lastWhite;
   bar.classList.toggle('waiting', white === undefined);
-  $('eval-fill').style.height = `${shown === undefined ? 50 : winPercent(shown)}%`;
+  $('eval-fill').style.height = `${shown === undefined ? 50 : winPercent(shownCp(shown))}%`;
   $('eval-text').textContent = shown === undefined ? '…' : showScore(shown);
 }
 

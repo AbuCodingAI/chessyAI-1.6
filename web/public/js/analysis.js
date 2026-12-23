@@ -17,6 +17,8 @@
 //   Inaccuracy, Mistake, Blunder: worse than that, by winning chances lost
 //   Missed     there was something really good, and this move let most of it go
 //              without losing the game
+import { shownCp } from './evalmode.js';
+
 export const MATE = 32000;
 
 export const KINDS = ['brilliant', 'great', 'interesting', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'missed', 'blunder'];
@@ -81,11 +83,11 @@ export function gameAccuracy(notes) {
   return (plain + harmonic) / 2;
 }
 
-// "+0.3", "-1.2" or "#3", for a score from White's point of view
+// "+0.3", "-1.2" or "#3", for a score from White's point of view (in the evaluation the player chose, see evalmode.js)
 export function showScore(score) {
   // MATE - plies: mate in N moves for whoever delivers it
   if (isMate(score)) return `${score > 0 ? '' : '-'}#${Math.ceil((MATE - Math.abs(score)) / 2)}`;
-  const pawns = Math.round(score / 10) / 10 || 0;
+  const pawns = Math.round(shownCp(score) / 10) / 10 || 0;
   return `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)}`;
 }
 
