@@ -339,6 +339,16 @@
           </div>
         </div>
         <div class="card">
+          <h2>Games from Chess.com</h2>
+          <p class="muted">Only the username is used, to read that player's public games. You cannot play on Chess.com from here.</p>
+          <div class="inline">
+            <input id="chesscom-user" placeholder="Chess.com username" aria-label="Chess.com username" autocomplete="off" spellcheck="false">
+            <button class="primary" id="chesscom-load">Show recent games</button>
+          </div>
+          <p class="feedback" id="chesscom-message" aria-live="polite"></p>
+          <div class="list" id="chesscom-games"></div>
+        </div>
+        <div class="card">
           <h2>Paste a game (PGN)</h2>
           <textarea id="review-pgn" rows="6" placeholder="1. e4 e5 2. Nf3 Nc6 …" aria-label="PGN"></textarea>
           <button id="review-load-pgn">Review</button>

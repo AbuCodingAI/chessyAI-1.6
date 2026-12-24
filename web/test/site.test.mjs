@@ -867,3 +867,48 @@ console.log('seek times ok');
   assert.equal(showScore(9100), '+91.0');
   console.log('evaluation modes ok');
 }
+
+// Premoves ignore the opponent's pieces, so a capture can be queued on a square that is empty now
+{
+  const { premoveMoves } = await loadSite('premove.js');
+  const to = (fen, from, color) => premoveMoves(fen, from, color).map(m => m.promotion ? m.to + m.promotion : m.to).sort();
+  const start = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  // a pawn may capture on an empty square, and still goes straight ahead
+  assert.deepEqual(to(start, 'd7', 'b'), ['c6', 'd5', 'd6', 'e6']);
+  // a rook slides through an opponent's piece, never through its own
+  assert.deepEqual(to('4k3/8/8/8/3p4/8/8/3RK3 w - - 0 1', 'd1', 'w'), ['a1', 'b1', 'c1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']);
+  assert.deepEqual(to('4k3/8/8/8/8/8/3P4/3RK3 w - - 0 1', 'd1', 'w'), ['a1', 'b1', 'c1']);
+  // a knight cannot land on its own piece, and castling needs the right and an open way
+  assert.deepEqual(to('4k3/8/8/8/8/2P5/8/1N2K3 w - - 0 1', 'b1', 'w'), ['a3', 'd2']);
+  assert.deepEqual(to('r3k2r/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'e1', 'w'), ['c1', 'd1', 'd2', 'e2', 'f1', 'f2', 'g1']);
+  assert.ok(!to('r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1', 'e1', 'w').includes('g1'));
+  // promotions come with their choices; a piece that is not yours has none
+  assert.deepEqual(to('8/4P3/8/8/8/8/8/k6K w - - 0 1', 'e7', 'w'), ['d8b', 'd8n', 'd8q', 'd8r', 'e8b', 'e8n', 'e8q', 'e8r', 'f8b', 'f8n', 'f8q', 'f8r']);
+  assert.deepEqual(to(start, 'e4', 'b'), []);
+  console.log('premoves ok');
+}
+
+// Chess.com games: read-only, newest first, only the variants this site can show
+{
+  const cc = await loadSite('chesscom.js');
+  assert.equal(cc.usernameFrom('https://www.chess.com/member/Hikaru'), 'hikaru');
+  assert.equal(cc.usernameFrom(' @MagnusCarlsen '), 'magnuscarlsen');
+  const game = (end, rules, white, black) => ({ url: `u${end}`, pgn: `1. e4 *`, end_time: end, time_class: 'blitz', rules, white: { username: 'a', rating: 1500, result: white }, black: { username: 'b', rating: 1600, result: black } });
+  const months = {
+    'https://api.chess.com/pub/player/x/games/2026/11': { games: [game(10, 'chess', 'win', 'resigned'), game(30, 'bughouse', 'checkmated', 'win')] },
+    'https://api.chess.com/pub/player/x/games/2026/12': { games: [game(50, 'chess', 'agreed', 'agreed'), game(40, 'crazyhouse', 'timeout', 'win')] },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async url => url.endsWith('/archives') ?
+    { ok: true, status: 200, json: async () => ({ archives: Object.keys(months) }) } :
+    url in months ? { ok: true, status: 200, json: async () => months[url] } : { ok: false, status: 404, json: async () => ({}) };
+  try {
+    const games = await cc.recentGames('x', 3);
+    assert.deepEqual(games.map(g => g.ended), [50, 40, 30]);
+    assert.deepEqual(games.map(g => g.result), ['½–½', '0–1', '0–1']);
+    assert.deepEqual(games.map(g => g.supported), [true, true, false]);
+    globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+    await assert.rejects(() => cc.recentGames('nobody'), error => error.status === 404);
+  } finally { globalThis.fetch = real; }
+  console.log('chess.com games ok');
+}

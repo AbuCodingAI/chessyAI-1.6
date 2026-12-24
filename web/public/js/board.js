@@ -4,6 +4,7 @@ import { settings } from './store.js';
 import { Chess } from '/vendor/chess.js';
 import { announce, speakSan } from './announce.js';
 import { palette } from './palette.js';
+import { premoveMoves } from './premove.js';
 
 const FILES = 'abcdefgh';
 const SYMBOLS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
@@ -132,14 +133,7 @@ export class Board {
   }
 
   targets(from) {
-    if (this.premoveActive()) { // as if it were our turn
-      try {
-        const parts = this.view.game.fen().split(' ');
-        parts[1] = this.view.premove;
-        parts[3] = '-';
-        return new Chess(parts.join(' '), { skipValidation: true }).moves({ square: from, verbose: true });
-      } catch { return []; }
-    }
+    if (this.premoveActive()) return premoveMoves(this.view.game.fen(), from, this.view.premove); // the opponent's pieces do not block
     return this.view.game.moves({ square: from, verbose: true });
   }
 

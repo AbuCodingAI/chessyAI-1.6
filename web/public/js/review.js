@@ -7,6 +7,7 @@ import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
+import * as chesscom from './chesscom.js';
 import { parsePgn, splitGames, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
 import { shownCp } from './evalmode.js';
 import { ratingFrom, annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
@@ -36,6 +37,9 @@ export function initReview() {
   $('review-load-game').onclick = () => loadFromLichess($('review-game-id').value);
   $('review-game-id').onkeydown = event => { if (event.key === 'Enter') loadFromLichess($('review-game-id').value); };
   $('review-load-pgn').onclick = loadFromPgn;
+  $('chesscom-user').value = localStorage.getItem('chesscomUser') || '';
+  $('chesscom-load').onclick = loadChesscomList;
+  $('chesscom-user').onkeydown = event => { if (event.key === 'Enter') loadChesscomList(); };
   $('review-back').onclick = () => { stopAnalysis(); review = null; sourceId = null; history_replace('#review'); show(); listSiteGames(); };
   $('review-flip').onclick = () => { review.orientation = other(review.orientation); render(); };
   $('review-again').onclick = analyse;
@@ -217,13 +221,37 @@ async function loadFromLichess(text) {
 
 function loadFromPgn() { loadFromText($('review-pgn').value); }
 
-function loadFromText(text) {
+async function loadChesscomList() {
+  const name = chesscom.usernameFrom($('chesscom-user').value);
+  const note = (text, bad = true) => { $('chesscom-message').textContent = text; $('chesscom-message').className = bad ? 'feedback bad' : 'feedback'; };
+  if (!name) return;
+  localStorage.setItem('chesscomUser', name);
+  note('Asking Chess.com…', false);
+  $('chesscom-games').replaceChildren();
+  try {
+    const games = await chesscom.recentGames(name, 15);
+    note(games.length ? '' : 'That player has no games yet.', !games.length);
+    $('chesscom-games').replaceChildren(...games.map(game => {
+      const button = document.createElement('button');
+      button.className = 'game-row';
+      const side = color => `${game.players[color].name} (${game.players[color].rating ?? '?'})`;
+      button.textContent = `${side('white')} vs ${side('black')} · ${game.result} · ${game.speed}${game.supported ? '' : ` · ${game.rules} is not supported here`}`;
+      button.disabled = !game.supported;
+      button.onclick = () => loadFromText(game.pgn, 'Chess.com');
+      return button;
+    }));
+  } catch (error) {
+    note(error.status === 404 ? `Chess.com has no player called "${name}". Check the spelling.` : error.message);
+  }
+}
+
+function loadFromText(text, source = 'PGN') {
   try {
     const parsed = parsePgn(text);
     if (!parsed.sans.length) return message('No moves found in that text.');
     const variant = variantOf(parsed.headers);
     if (!variant) return message(`The variant "${parsed.headers.Variant}" is not supported here.`);
-    open({ variant, startFen: parsed.headers.FEN || null, sans: parsed.sans, headers: parsed.headers, result: parsed.result, source: 'PGN' });
+    open({ variant, startFen: parsed.headers.FEN || null, sans: parsed.sans, headers: parsed.headers, result: parsed.result, source });
   } catch (error) {
     message(`That game could not be read: ${error.message}`);
   }

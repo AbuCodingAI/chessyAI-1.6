@@ -233,5 +233,8 @@
   "Your rating": "Tu rating",
   "(for the personalised eval; 0 uses your Lichess or profile rating)": "(para la evaluación personalizada; 0 usa tu rating de Lichess o del perfil)",
   "Chessy": "Chessy",
-  "Personal": "Personal"
+  "Personal": "Personal",
+  "Games from Chess.com": "Partidas de Chess.com",
+  "Only the username is used, to read that player's public games. You cannot play on Chess.com from here.": "Solo se usa el nombre de usuario, para leer las partidas públicas de ese jugador. No puedes jugar en Chess.com desde aquí.",
+  "Chess.com username": "Usuario de Chess.com"
 }
