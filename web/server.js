@@ -25,6 +25,19 @@ app.get('/precache.json', (req, res) => {
     res.json(precache);
 });
 
+// Script errors from the pages, so a broken drill shows up in the server log without anyone having to say.
+// Only the message, the file and the page are kept (no user data), and at most 30 a minute are logged.
+let reported = 0;
+setInterval(() => { reported = 0; }, 60000).unref();
+app.post('/api/error', express.json({ limit: '2kb', type: () => true }), (req, res) => {
+    const cut = (value, n) => String(value ?? '').replace(/[\r\n]+/g, ' ').slice(0, n);
+    if (reported++ < 30 && req.body && typeof req.body === 'object') {
+        const { message, source, line, page } = req.body;
+        console.warn(`[page error] ${cut(message, 300)} at ${cut(source, 200)}:${cut(line, 8)} on ${cut(page, 100)}`);
+    }
+    res.status(204).end();
+});
+
 // Only public/ is served: the server's own files stay private
 app.use(express.static(path.join(__dirname, 'public')));
 // require.resolve finds the library wherever npm put it
