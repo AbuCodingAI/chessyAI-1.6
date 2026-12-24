@@ -2,6 +2,8 @@
 import { Chess } from '/vendor/chess.js';
 import { Board } from './board.js';
 import { reviews, mistakeBox, saveReviews, sound, profile, activity, daily, dayKey, GOALS, fixed, saveFixed, pending } from './store.js';
+import * as chesscom from './chesscom.js';
+import { reviewChesscom } from './autoreview.js';
 import { typicalAccuracy } from './analysis.js';
 import { metrics, takeaways, playerNames, nextBox, dueIn, PHASES, streak, weeklySummary, PIECE_NAMES, mistakeTypes, trainingPlan } from './insights-data.js';
 
@@ -28,9 +30,32 @@ export function initInsights() {
     saveReviews();
     showInsights();
   };
+  $('ins-cc-user').value = localStorage.getItem('chesscomUser') || '';
+  $('ins-cc-go').onclick = gradeChesscom;
+  $('ins-cc-user').onkeydown = event => { if (event.key === 'Enter') gradeChesscom(); };
   $('ins-skip').onclick = () => finish(false, true);
   $('ins-next').onclick = nextMistake;
   $('ins-stop').onclick = () => { stopPractice(); showInsights(); };
+}
+
+async function gradeChesscom() {
+  const name = chesscom.usernameFrom($('ins-cc-user').value);
+  const note = (text, bad = false) => { $('ins-cc-message').textContent = text; $('ins-cc-message').className = bad ? 'feedback bad' : 'feedback'; };
+  if (!name) return;
+  localStorage.setItem('chesscomUser', name);
+  $('ins-cc-go').disabled = true;
+  note('Asking Chess.com…');
+  try {
+    const games = await chesscom.recentGames(name, 15);
+    const t = chesscom.tally(games, name);
+    const ratings = Object.entries(t.ratings).map(([speed, r]) => `${speed} ${r}`).join(', ');
+    $('ins-cc-record').textContent = games.length ? `Last ${games.length} games: ${t.win} won, ${t.draw} drawn, ${t.loss} lost${ratings ? `. Ratings: ${ratings}` : ''}.` : '';
+    const added = await reviewChesscom(name, note);
+    note(added ? `Added ${added} game${added > 1 ? 's' : ''} to Insights.` : games.length ? 'Nothing new to add: those games are already graded, or too short.' : 'That player has no games yet.');
+    if (added) showInsights();
+  } catch (error) {
+    note(error.status === 404 ? `Chess.com has no player called "${name}".` : error.message, true);
+  } finally { $('ins-cc-go').disabled = false; }
 }
 
 export function stopPractice() {

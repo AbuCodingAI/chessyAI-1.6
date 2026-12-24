@@ -234,6 +234,12 @@
   "(for the personalised eval; 0 uses your Lichess or profile rating)": "(para la evaluación personalizada; 0 usa tu rating de Lichess o del perfil)",
   "Chessy": "Chessy",
   "Personal": "Personal",
+  "Chess.com games": "Partidas de Chess.com",
+  "Type a Chess.com username to see a recent record and grade the latest games for Insights. Read-only; no login.": "Escribe un usuario de Chess.com para ver su balance reciente y analizar las últimas partidas para Estadísticas. Solo lectura; sin iniciar sesión.",
+  "Chess.com username": "Usuario de Chess.com",
+  "Grade latest 3": "Analizar las últimas 3",
+  "Lichess rating": "rating de Lichess",
+  "Chessy rating": "rating de Chessy",
   "Games from Chess.com": "Partidas de Chess.com",
   "Only the username is used, to read that player's public games. You cannot play on Chess.com from here.": "Solo se usa el nombre de usuario, para leer las partidas públicas de ese jugador. No puedes jugar en Chess.com desde aquí.",
   "Chess.com username": "Usuario de Chess.com"

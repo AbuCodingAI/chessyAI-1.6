@@ -16,7 +16,7 @@ import { initEditor, showEditor } from './editor.js';
 import { initPwa } from './pwa.js';
 import { initStudy, showStudy } from './study.js';
 import { initQuantum, showQuantum } from './quantum.js';
-import { initLanguage } from './i18n.js';
+import { initLanguage, t } from './i18n.js';
 import { Chess } from '/vendor/chess.js';
 import { ACHIEVEMENTS, settings, profile, stats, unlocked, save, toast, applyEvalMode } from './store.js';
 
@@ -66,6 +66,8 @@ function showProfile() {
   $('member-since').textContent = profile.memberSince;
   for (const category of ['rapid', 'blitz', 'bullet']) {
     $(`${category}-rating`).textContent = profile[`${category}Rating`];
+    const linked = !!profile.lichess?.ratings?.[category];
+    $(`${category}-rating`).nextElementSibling.textContent = `${t(category[0].toUpperCase() + category.slice(1))} · ${linked ? t('Lichess rating') : t('Chessy rating')}`;
   }
   const rate = stats.gamesPlayed ? Math.round(100 * stats.wins / stats.gamesPlayed) : 0;
   const values = {

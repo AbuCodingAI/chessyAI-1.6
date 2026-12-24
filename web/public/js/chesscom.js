@@ -49,3 +49,18 @@ export async function recentGames(name, count = 15) {
 export async function title(name) {
   try { return (await get(`${API}/${encodeURIComponent(name)}`)).title ?? null; } catch { return null; }
 }
+
+// Wins, draws and losses of `name` over the listed games, and their latest rating in each speed
+export function tally(games, name) {
+  const me = String(name).toLowerCase();
+  const out = { win: 0, draw: 0, loss: 0, ratings: {} };
+  for (const game of games) { // newest first
+    const side = ['white', 'black'].find(c => game.players[c].name.toLowerCase() === me);
+    if (!side) continue;
+    const score = game.result === '½–½' ? 'draw' : (game.result === '1–0') === (side === 'white') ? 'win' : 'loss';
+    out[score]++;
+    const rating = game.players[side].rating;
+    if (rating && !(game.speed in out.ratings)) out.ratings[game.speed] = rating;
+  }
+  return out;
+}

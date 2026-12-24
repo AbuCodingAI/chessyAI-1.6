@@ -907,6 +907,8 @@ console.log('seek times ok');
     assert.deepEqual(games.map(g => g.ended), [50, 40, 30]);
     assert.deepEqual(games.map(g => g.result), ['½–½', '0–1', '0–1']);
     assert.deepEqual(games.map(g => g.supported), [true, true, false]);
+    const t = cc.tally(games, 'a');
+    assert.deepEqual([t.win, t.draw, t.loss, t.ratings.blitz], [0, 1, 2, 1500]);
     globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
     await assert.rejects(() => cc.recentGames('nobody'), error => error.status === 404);
   } finally { globalThis.fetch = real; }

@@ -515,6 +515,13 @@
           <p class="muted">Each reviewed game of 10 moves or more is kept in this browser for it.</p>
           <a class="button primary" href="#review">Review a game</a>
         </div>
+        <div class="card">
+          <h2>Chess.com games</h2>
+          <p class="muted">Type a Chess.com username to see a recent record and grade the latest games for Insights. Read-only; no login.</p>
+          <div class="buttons"><input id="ins-cc-user" type="text" placeholder="Chess.com username" autocomplete="off" aria-label="Chess.com username"><button id="ins-cc-go">Grade latest 3</button></div>
+          <p id="ins-cc-record"></p>
+          <p class="feedback" id="ins-cc-message"></p>
+        </div>
         <div id="ins-main">
           <label class="field">Player <select id="ins-player"></select></label>
           <div class="stats six" id="ins-stats"></div>

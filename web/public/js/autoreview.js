@@ -2,7 +2,8 @@
 import { Chess } from '/vendor/chess.js';
 import * as engine from './engine.js';
 import * as lichess from './lichess.js';
-import { replay } from './pgn.js';
+import * as chesscom from './chesscom.js';
+import { replay, parsePgn } from './pgn.js';
 import { ratingFrom, annotate, winPercent } from './analysis.js';
 import { moveFacts, moveExtras } from './tactics.js';
 import { loadOpenings, theory } from './openings.js';
@@ -63,6 +64,28 @@ export async function reviewLatest(name, onProgress = () => {}) {
       const record = await lichess.exportGame(summary.id);
       if (record.variant !== 'standard' || record.startFen) continue;
       const kept = await gradeOne(record);
+      if (!kept || reviews.some(r => r.key === kept.key)) continue;
+      reviews.push(kept);
+      saveReviews();
+      added++;
+    }
+  } finally { running = false; }
+  return added;
+}
+
+// The same for a Chess.com player's latest standard games. Returns how many new games were added.
+export async function reviewChesscom(name, onProgress = () => {}) {
+  if (running) return 0;
+  running = true;
+  let added = 0;
+  try {
+    const recent = await chesscom.recentGames(name, HOW_MANY * 3);
+    const wanted = recent.filter(g => g.rules === 'chess' && g.supported).slice(0, HOW_MANY);
+    for (const [n, summary] of wanted.entries()) {
+      onProgress(`Grading your recent Chess.com games (${n + 1} of ${wanted.length})…`);
+      const parsed = parsePgn(summary.pgn);
+      if (parsed.headers.FEN || !parsed.sans.length) continue;
+      const kept = await gradeOne({ sans: parsed.sans, headers: parsed.headers, result: parsed.result, clocks: null });
       if (!kept || reviews.some(r => r.key === kept.key)) continue;
       reviews.push(kept);
       saveReviews();
