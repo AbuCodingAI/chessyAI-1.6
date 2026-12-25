@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--out", default="data/master-games.pgn")
     parser.add_argument("--players", type=int, default=40, help="players taken from each leaderboard")
     parser.add_argument("--per-player", type=int, default=150)
+    parser.add_argument("--until", type=int, default=0, help="only games before this time (milliseconds since 1970), to reach older games")
     parser.add_argument("--min-opponent", type=int, default=2500)
     args = parser.parse_args()
 
@@ -42,7 +43,7 @@ def main():
     with open(args.out, "w") as out:
         for name in names:
             query = urllib.parse.urlencode({"max": args.per_player, "rated": "true", "perfType": "classical,rapid,blitz",
-                                            "moves": "true", "tags": "true", "clocks": "false", "evals": "false", "opening": "false"})
+                                            "moves": "true", "tags": "true", "clocks": "false", "evals": "false", "opening": "false", **({"until": args.until} if args.until else {})})
             try:
                 text = get(f"{API}/api/games/user/{name}?{query}", accept="application/x-chess-pgn")
             except Exception as error:  # a closed account, a rate limit: carry on with the next one

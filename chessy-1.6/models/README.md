@@ -4,8 +4,9 @@ Each network is a small file kept in git. This note says which is which and how 
 
 | File | What it is | Result |
 |---|---|---|
-| `chessy-1.6.nnue` | The installed network (commit `5a37b7d`): trained on Stockfish-scored positions from 5,268 master games | +47 Elo over the previous network in 800 games. Scored 54% over 24 games against Stockfish limited to 3190. The site rates Chessy 1.6 at 3250 by hand |
-| `chessy-1.6-before-distill.nnue` | The network before the Stockfish labels, kept to compare against | The baseline for the +47 |
+| `chessy-1.6.nnue` | The installed network (round 2): round 1's network trained further on 430,000 more Stockfish-scored positions (0.2 s each) from about 27,000 more games of strong players, mixed with the older data, 40 epochs at learning rate 0.0002 | +54 Elo over round 1 in 800 games (95%: +34 to +74). The site rates Chessy 1.6 at 3250 by hand |
+| `chessy-1.6-round1.nnue` | The network from round 1 (commit `5a37b7d`): 5,268 master games | +47 Elo over the one before in 800 games. Scored 54% over 24 games against Stockfish limited to 3190 |
+| `chessy-1.6-before-distill.nnue` | The network before any Stockfish labels | The baseline for the +47 |
 | `chessy-1.6-stockfish.nnue` | An intermediate network from the Stockfish-label training | Not installed |
 | `chessy-1.6-trained.bin` | Raw trainer output the `.nnue` files come from | |
 

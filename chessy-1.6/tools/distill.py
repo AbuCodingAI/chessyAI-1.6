@@ -67,7 +67,7 @@ def candidates(path, first, every, rng):
 
 
 def label(args, out_path):
-    rng = random.Random(7)
+    rng = random.Random(args.seed)
     fens = list(dict.fromkeys(candidates(args.games, args.first_ply, args.every, rng)))
     rng.shuffle(fens)
     if args.limit:
@@ -75,10 +75,12 @@ def label(args, out_path):
     log(f"labelling {len(fens):,} positions with Stockfish ({args.movetime}s each, {args.workers} workers)")
     done = [0]
 
-    def worker(chunk):
+    def worker(job):
+        chunk_id, chunk = job
         engine = chess.engine.SimpleEngine.popen_uci(args.stockfish, timeout=120)
         engine.configure({"Hash": 16, "Threads": 1})
         records = []
+        part = open(f"{out_path}.part{chunk_id}", "wb")  # kept as it goes, so an interrupted run loses little
         try:
             for fen in chunk:
                 board = chess.Board(fen)
@@ -89,7 +91,11 @@ def label(args, out_path):
                     log(f"  labelled {done[0]:,} / {len(fens):,}")
                 if cp is not None and abs(cp) <= MAX_SCORE:
                     records.append(pack(board, cp))
+                    part.write(records[-1])
+                    if len(records) % 500 == 0:
+                        part.flush()
         finally:
+            part.close()
             try:
                 engine.quit()
             except Exception:
@@ -99,7 +105,7 @@ def label(args, out_path):
     chunks = [fens[i::args.workers] for i in range(args.workers)]
     kept = 0
     with open(out_path, "wb") as out, ThreadPoolExecutor(max_workers=args.workers) as pool:
-        for records in pool.map(worker, chunks):
+        for records in pool.map(worker, enumerate(chunks)):
             out.write(b"".join(records))
             kept += len(records)
     return kept
@@ -121,6 +127,9 @@ def main():
     parser.add_argument("--every", type=int, default=3, help="one position every this many plies")
     parser.add_argument("--movetime", type=float, default=0.1, help="Stockfish seconds per position")
     parser.add_argument("--workers", type=int, default=12)
+    parser.add_argument("--seed", type=int, default=7, help="which positions are picked from each game")
+    parser.add_argument("--label-only", action="store_true", help="stop after labelling")
+    parser.add_argument("--extra-labels", nargs="*", default=[], help="more labelled files to train on")
     parser.add_argument("--limit", type=int, default=0, help="label at most this many positions")
     parser.add_argument("--epochs", type=int, default=15)
     parser.add_argument("--learning-rate", type=float, default=0.0002)
@@ -141,12 +150,15 @@ def main():
     if not marker.exists():
         count = label(args, labels)
         marker.write_text(str(count))
+    if args.label_only:
+        return
     count = labels.stat().st_size // 32
     log(f"{count:,} Stockfish-labelled positions")
 
     # Mix: all new positions plus a random sample of the older data, shuffled together
     rng = random.Random(11)
-    blob = labels.read_bytes()
+    blob = labels.read_bytes() + b"".join(Path(extra).read_bytes() for extra in args.extra_labels)
+    count = len(blob) // 32
     new = [blob[i:i + 32] for i in range(0, count * 32, 32)]
     old_total = Path(args.old_data).stat().st_size // 32 if Path(args.old_data).exists() else 0
     want_old = min(old_total, int(count * args.old_share / (1 - args.old_share)))
