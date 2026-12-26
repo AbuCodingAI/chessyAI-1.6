@@ -875,11 +875,14 @@ console.log('seek times ok');
   const start = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
   // a pawn may capture on an empty square, and still goes straight ahead
   assert.deepEqual(to(start, 'd7', 'b'), ['c6', 'd5', 'd6', 'e6']);
-  // a rook slides through an opponent's piece, never through its own
-  assert.deepEqual(to('4k3/8/8/8/3p4/8/8/3RK3 w - - 0 1', 'd1', 'w'), ['a1', 'b1', 'c1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']);
-  assert.deepEqual(to('4k3/8/8/8/8/8/3P4/3RK3 w - - 0 1', 'd1', 'w'), ['a1', 'b1', 'c1']);
-  // a knight cannot land on its own piece, and castling needs the right and an open way
-  assert.deepEqual(to('4k3/8/8/8/8/2P5/8/1N2K3 w - - 0 1', 'b1', 'w'), ['a3', 'd2']);
+  // a rook slides through an opponent's piece, and stops on its own (a recapture there)
+  assert.deepEqual(to('4k3/8/8/8/3p4/8/8/3RK3 w - - 0 1', 'd1', 'w'), ['a1', 'b1', 'c1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'e1']);
+  assert.deepEqual(to('4k3/8/8/8/8/8/3P4/3RK3 w - - 0 1', 'd1', 'w'), ['a1', 'b1', 'c1', 'd2', 'e1']);
+  // a knight, a king and a pawn may aim at their own piece's square to recapture; castling needs the right and an open way
+  assert.deepEqual(to('4k3/8/8/8/8/2P5/8/1N2K3 w - - 0 1', 'b1', 'w'), ['a3', 'c3', 'd2']);
+  assert.deepEqual(to('4k3/8/8/8/8/2n5/3B4/4K3 w - - 0 1', 'e1', 'w'), ['d1', 'd2', 'e2', 'f1', 'f2']);
+  assert.ok(to('4k3/8/8/8/8/2n5/3B4/4K3 w - - 0 1', 'e1', 'w').includes('d2'));
+  assert.ok(to('4k3/8/8/8/3P4/4P3/8/4K3 w - - 0 1', 'e3', 'w').includes('d4'));
   assert.deepEqual(to('r3k2r/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'e1', 'w'), ['c1', 'd1', 'd2', 'e2', 'f1', 'f2', 'g1']);
   assert.ok(!to('r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1', 'e1', 'w').includes('g1'));
   // promotions come with their choices; a piece that is not yours has none

@@ -17,6 +17,7 @@ import { history as savedGames, pending, reviews, saveReviews, markActive, sound
 import { compactReview, playerNames } from './insights-data.js';
 import { buildIndex, movesFrom } from './my-moves.js';
 import { copyText } from './modes.js';
+import { capturedNotes } from './material.js';
 import * as tablebase from './tablebase.js';
 
 const $ = id => document.getElementById(id);
@@ -620,6 +621,16 @@ function showEval(bar, white) {
   $('eval-text').textContent = shown === undefined ? '…' : showScore(shown);
 }
 
+// Captured pieces and the material lead beside each name, for the position on the board (read from the board,
+// since the moves do not say what they took). Not for variants, which count material their own way.
+function showCaptured(position) {
+  let notes = { w: '', b: '' };
+  if (settings.showCaptured && review.game.variant === 'standard') try { notes = capturedNotes(position); } catch { /* a position this cannot count */ }
+  const { orientation } = review;
+  $('review-bottom-note').textContent = notes[orientation];
+  $('review-top-note').textContent = notes[orientation === 'w' ? 'b' : 'w'];
+}
+
 function renderBranch() {
   const branch = review.branch;
   const { orientation } = review;
@@ -633,6 +644,7 @@ function renderBranch() {
     badges: note ? [{ square: last.to, kind: note.kind, text: ICONS[note.kind], title: LABELS[note.kind] }] : [],
   });
 
+  showCaptured(position);
   const white = view ? (position.turn() === 'w' ? view.score : -view.score) : undefined;
   showEval($('eval-bar'), white);
 
@@ -734,6 +746,8 @@ function render() {
       ` (${headers[color === 'w' ? 'WhiteElo' : 'BlackElo']})` : '');
   setName($('review-bottom-name'), name(orientation));
   setName($('review-top-name'), name(other(orientation)));
+
+  if (!review.branch) showCaptured(positionAfter(game, ply));
 
   // Evaluation bar and note about the position
   const scored = review.items.filter(Boolean); // analysis proceeds in order
