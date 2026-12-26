@@ -17,8 +17,8 @@ Score of each installed network against Stockfish limited by Elo, so a new one c
 | Network | Opponent | Games | Score |
 |---|---|---|---|
 | `chessy-1.6-round1.nnue` | Stockfish 3190 | 24 | 54% (+8 =10 -6) |
-| `chessy-1.6.nnue` (round 2) | Stockfish 3190 | 24 | 62.5% (+8 =14 -2) |
+| `chessy-1.6.nnue` (round 2) | Stockfish 3190 | 72 | 59.7% (+21 =44 -7), about 3258 (95%: 3210 to 3310) |
 
-24 games give a wide range (about ±100 Elo), so read the two rows as "no worse, probably better".
+The round 1 row is only 24 games (about ±100 Elo). Stockfish's rating limit stops at 3190 and is calibrated to a faster time control than 10|0, so the figure is a rating against limited Stockfish, not an official one.
 
 Unlimited Stockfish still wins every game, by slow small losses and not by blunders.
