@@ -4,6 +4,8 @@ import { Board } from './board.js';
 import { reviews, mistakeBox, saveReviews, sound, profile, activity, daily, dayKey, GOALS, fixed, saveFixed, pending } from './store.js';
 import * as chesscom from './chesscom.js';
 import { reviewChesscom } from './autoreview.js';
+import { loadChesscom, cached } from './games-load.js';
+import { renderGameStats } from './game-stats-ui.js';
 import { typicalAccuracy } from './analysis.js';
 import { metrics, takeaways, playerNames, nextBox, dueIn, PHASES, streak, weeklySummary, PIECE_NAMES, mistakeTypes, trainingPlan } from './insights-data.js';
 
@@ -32,10 +34,30 @@ export function initInsights() {
   };
   $('ins-cc-user').value = localStorage.getItem('chesscomUser') || '';
   $('ins-cc-go').onclick = gradeChesscom;
+  $('ins-cc-stats').onclick = statsChesscom;
   $('ins-cc-user').onkeydown = event => { if (event.key === 'Enter') gradeChesscom(); };
   $('ins-skip').onclick = () => finish(false, true);
   $('ins-next').onclick = nextMistake;
   $('ins-stop').onclick = () => { stopPractice(); showInsights(); };
+}
+
+async function statsChesscom() {
+  const name = chesscom.usernameFrom($('ins-cc-user').value);
+  if (!name) return;
+  localStorage.setItem('chesscomUser', name);
+  const box = $('ins-cc-games');
+  $('ins-cc-stats').disabled = true;
+  try {
+    renderGameStats(box, cached('chesscom', name));
+    $('ins-cc-message').textContent = 'Loading months from Chess.com…';
+    const { games } = await loadChesscom(name, { onProgress: n => { $('ins-cc-message').textContent = `Loading months from Chess.com… ${n}`; } });
+    $('ins-cc-message').textContent = `${games.length.toLocaleString()} standard games kept in this browser.`;
+    $('ins-cc-message').className = 'feedback';
+    renderGameStats(box, games);
+  } catch (error) {
+    $('ins-cc-message').textContent = error.status === 404 ? `Chess.com has no player called "${name}".` : error.message;
+    $('ins-cc-message').className = 'feedback bad';
+  } finally { $('ins-cc-stats').disabled = false; }
 }
 
 async function gradeChesscom() {

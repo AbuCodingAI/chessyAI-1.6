@@ -64,3 +64,7 @@ export function tally(games, name) {
   }
   return out;
 }
+
+// The monthly archive addresses of a player (oldest first), and the games of one month
+export const archiveList = async name => (await get(`${API}/${encodeURIComponent(name)}/games/archives`)).archives ?? [];
+export const monthGames = async url => (await get(url)).games ?? [];

@@ -917,3 +917,109 @@ console.log('seek times ok');
   } finally { globalThis.fetch = real; }
   console.log('chess.com games ok');
 }
+
+// The profile report's numbers, from Lichess-shaped data
+{
+  const r = await loadSite('report-data.js');
+  const user = { perfs: { bullet: { games: 50, rating: 1500 }, blitz: { games: 400, rating: 1700, prov: true }, rapid: { games: 0, rating: 1500 }, puzzle: { games: 900, rating: 2000 } } };
+  assert.deepEqual(r.playedFormats(user).map(f => f.id), ['blitz', 'bullet']);
+  assert.equal(r.playedFormats(user)[0].provisional, true);
+  const day = 86400000, now = Date.UTC(2026, 11, 30);
+  const histories = [{ name: 'Blitz', points: [[2026, 5, 1, 1500], [2026, 10, 1, 1600], [2026, 11, 20, 1650], [2026, 11, 29, 1620]] }, { name: 'Racing Kings', points: [[2026, 0, 1, 1200]] }];
+  const points = r.pointsFor(histories, 'blitz');
+  assert.equal(points.length, 4);
+  assert.equal(points[0].t, Date.UTC(2026, 5, 1)); // months count from 0
+  assert.equal(r.pointsFor(histories, 'racingKings')[0].rating, 1200);
+  assert.deepEqual(r.pointsFor(histories, 'rapid'), []);
+  // a month back starts from the rating held at that time (1600 on Nov 1 was before the cutoff of Nov 30)
+  const month = r.gain(points, 30, now);
+  assert.deepEqual([month.from, month.to, month.delta, month.high, month.low], [1600, 1620, 20, 1650, 1600]);
+  assert.equal(r.gain(points, Infinity, now).delta, 120);
+  assert.equal(r.gain(points, 7, now).delta, -30); // from the 1650 held when the week began to 1620
+  assert.equal(r.gain([{ t: now, rating: 1500 }], 30, now), null);
+  assert.equal(r.decimal(1823.449), '1823.4');
+  assert.equal(r.playTime(182610), '2 days');
+  assert.equal(r.playTime(100000), '27 h 47 min');
+  assert.equal(r.playTime(90 * 60), '1 h 30 min');
+  const perf = { perf: { glicko: { rating: 1823.45, deviation: 61.2, provisional: false }, nb: 600, progress: -12 }, percentile: 87.3,
+    stat: { highest: { int: 1900, at: '2025-03-01T10:00:00Z', gameId: 'abcdefgh' }, count: { win: 300, loss: 200, draw: 100, opAvg: 1790.4, seconds: 7200, tour: 5 },
+      bestWins: { results: Array.from({ length: 7 }, (_, i) => ({ opRating: 2000 - i, opId: { name: `p${i}`, title: i ? undefined : 'GM' }, at: '2025-03-01T10:00:00Z', gameId: `g${i}` })) },
+      resultStreak: { win: { cur: { v: 2 }, max: { v: 9, to: { gameId: 'wwwwwwww' } } }, loss: { cur: { v: 0 }, max: { v: 4 } } }, playStreak: { nb: { max: { v: 30 } } } } };
+  const s = r.summarise(perf);
+  assert.deepEqual([s.rating, s.percentile, s.total, s.opponentAverage, s.winStreak.best, s.lossStreak.best, s.winStreak.now, s.playStreak, s.highest.rating], [1823.45, 87.3, 600, 1790.4, 9, 4, 2, 30, 1900]);
+  assert.equal(s.bestWins.length, 5);
+  assert.deepEqual([s.bestWins[0].name, s.bestWins[0].title, s.bestWins[0].rating], ['p0', 'GM', 2000]);
+  assert.equal(r.betterThan(null), null);
+  assert.equal(r.betterThan(87.34), 87.3);
+  assert.deepEqual([r.summarise({}).rating, r.summarise({}).bestWins.length, r.summarise({}).percentile], [null, 0, null]);
+  console.log('profile report data ok');
+}
+
+// Statistics over a player's games
+{
+  const s = await loadSite('game-stats.js');
+  const lich = (id, white, opp, oppRating, winner, status, extra = {}) => ({
+    id, createdAt: Date.UTC(2026, 11, 1 + Number(id.slice(-1))) + 14 * 3600e3, speed: 'blitz', variant: 'standard', status, winner,
+    players: { white: white ? { user: { name: 'Me' }, rating: 1500, ratingDiff: 5 } : { user: { name: opp }, rating: oppRating },
+      black: white ? { user: { name: opp }, rating: oppRating } : { user: { name: 'Me' }, rating: 1500, ratingDiff: -5 } },
+    opening: { name: 'Sicilian Defense: Najdorf' }, ...extra,
+  });
+  const mine = [
+    lich('g000001', true, 'A', 1610, 'white', 'mate'), lich('g000002', true, 'A', 1650, 'black', 'resign'), lich('g000003', false, 'B', 1620, 'black', 'outoftime'),
+    lich('g000004', false, 'A', 1810, undefined, 'draw'), lich('g000005', true, 'C', 1880, 'black', 'mate', { opening: { name: 'Italian Game' } }),
+    lich('g000006', true, 'A', 1840, undefined, 'stalemate'),
+  ].map(g => s.fromLichess(g, 'me'));
+  assert.equal(s.fromLichess(lich('g000007', true, 'A', 1500, 'white', 'aborted'), 'Me'), null);
+  assert.equal(s.fromLichess(lich('g000008', true, 'A', 1500, 'white', 'mate', { variant: 'atomic' }), 'Me'), null);
+  assert.equal(s.fromLichess(lich('g000009', true, 'A', 1500, 'white', 'mate'), 'Someone'), null);
+  assert.deepEqual(mine.map(g => g.result), [1, 0, 1, 0.5, 0, 0.5]);
+  assert.deepEqual(mine.map(g => g.end), ['mate', 'resign', 'time', 'draw', 'mate', 'stalemate']);
+  assert.equal(mine[0].me, 1505); assert.equal(mine[2].me, 1495); // the rating after the game
+  assert.equal(mine[0].opening, 'Sicilian Defense');
+  // performance by opponent rating, in bands of 100
+  const bands = s.byOpponentRating(mine);
+  assert.deepEqual(bands.map(b => b.from), [1600, 1800]);
+  assert.deepEqual([bands[0].games, bands[0].win, bands[0].loss, bands[0].winRate], [3, 2, 1, 2 / 3]);
+  assert.deepEqual([bands[1].games, bands[1].draw, bands[1].loss, bands[1].score], [3, 2, 1, 0.5 * 2 / 3]);
+  assert.match(s.bandNote(bands, 3), /Best against 1600-1699 \(67% score\), hardest against 1800-1899 \(33%\)/);
+  // opponents, openings, endings, activity, averages
+  const o = s.opponents(mine, 2);
+  assert.equal(o.rival.name, 'A'); assert.equal(o.rival.games, 4); assert.equal(o.distinct, 3);
+  assert.equal(o.toughest.name, 'A');
+  assert.equal(s.openings(mine, 'white', 1).best.name, 'Sicilian Defense');
+  assert.equal(s.openings(mine, 'black', 1).list.length, 1);
+  assert.equal(s.openings(mine, 'white', 1).list.length, 2);
+  const e = s.endings(mine);
+  assert.deepEqual([e.win.mate, e.win.time, e.loss.resign, e.loss.mate, e.draw.draw, e.draw.stalemate], [1, 1, 1, 1, 1, 1]);
+  assert.equal(s.activity(mine, Date.UTC(2026, 11, 20)).size, 6);
+  assert.equal(s.byHour(mine).reduce((n, h) => n + h.games, 0), 6);
+  assert.equal(s.byWeekday(mine).reduce((n, d) => n + d.games, 0), 6);
+  assert.equal(s.rollingAverages(mine, [2, 100]).length, 2);
+  assert.equal(s.rollingAverages(mine, [2])[0].games, 2);
+  assert.equal(s.recentChange(mine, 3).games, 3);
+  assert.deepEqual(s.filterGames(mine, { color: 'white' }).length, 4);
+  assert.deepEqual(s.speedsPlayed(mine), ['blitz']);
+  // Chess.com
+  const cc = (result, theirs, extra = {}) => s.fromChesscom({ rules: 'chess', uuid: `u${result}${theirs}`, url: 'https://www.chess.com/game/live/1', end_time: 1767000000, time_class: 'rapid',
+    white: { username: 'Me', rating: 1400, result }, black: { username: 'Them', rating: 1500, result: theirs },
+    pgn: '[ECOUrl "https://www.chess.com/openings/Italian-Game-Giuoco-Piano-4.c3"]', ...extra }, 'me');
+  assert.deepEqual([cc('win', 'resigned').result, cc('win', 'resigned').end, cc('checkmated', 'win').end, cc('timeout', 'win').end, cc('agreed', 'agreed').result, cc('stalemate', 'stalemate').end], [1, 'resign', 'mate', 'time', 0.5, 'stalemate']);
+  assert.equal(cc('win', 'resigned').opening, 'Italian Game Giuoco Piano');
+  assert.equal(s.fromChesscom({ rules: 'bughouse', white: { username: 'Me' }, black: {} }, 'me'), null);
+  const cmp = s.compare(mine, mine.slice(0, 2));
+  assert.deepEqual([cmp[0].games, cmp[1].games], [6, 2]);
+  console.log('game statistics ok');
+}
+
+// Woodpecker: 50 puzzles spread over the ratings, the same for everybody
+{
+  const { woodpeckerSet, WOODPECKER_SIZE } = await loadSite('drills/puzzles.js');
+  const tactics = Array.from({ length: 680 }, (_, i) => ({ fen: `f${i}`, rating: 500 + (i * 7) % 1500, solution: ['e2e4'] }));
+  const set = woodpeckerSet(tactics);
+  assert.equal(set.length, WOODPECKER_SIZE);
+  assert.deepEqual(set.map(p => p.rating), [...set.map(p => p.rating)].sort((a, b) => a - b));
+  assert.deepEqual(woodpeckerSet([...tactics].reverse()).map(p => p.fen), set.map(p => p.fen)); // not order dependent
+  assert.ok(set[0].rating < 560 && set.at(-1).rating > 1950);
+  assert.equal(woodpeckerSet(tactics.slice(0, 10)).length, 10);
+  console.log('woodpecker ok');
+}

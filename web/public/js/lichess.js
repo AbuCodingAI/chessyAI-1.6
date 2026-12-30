@@ -181,6 +181,15 @@ export const watchGame = (id, signal) => stream(`/api/stream/game/${safeId(id)}`
 export const topPlayers = perf => get(`/api/player/top/10/${perf}`).then(data => data.users);
 export const playersPlaying = ids => get(`/api/users/status?ids=${ids.join(',')}&withGameIds=true`);
 export const userStatus = name => get(`/api/user/${safeName(name)}`);
+// The records of one format, and the rating history of all of them (for the profile report)
+export const userPerf = (name, perf) => get(`/api/user/${safeName(name)}/perf/${encodeURIComponent(perf)}`);
+export const ratingHistory = name => get(`/api/user/${safeName(name)}/rating-history`);
+
+// A player's games, newest first, for statistics. since/until are milliseconds.
+export async function* userGames(name, { max = 500, since, until, signal } = {}) {
+  const query = new URLSearchParams({ max, opening: 'true', moves: 'false', clocks: 'false', evals: 'false', ...(since ? { since } : {}), ...(until ? { until } : {}) });
+  yield* await stream(`/api/games/user/${safeName(name)}?${query}`, { signal });
+}
 
 export async function recentGames(name, max = 15) {
   const games = [];

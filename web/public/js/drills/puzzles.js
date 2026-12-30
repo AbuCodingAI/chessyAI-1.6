@@ -333,4 +333,78 @@ const sacrifices = {
   },
 };
 
-export const puzzleDrills = [rush, sacrifices, bluffs, mates, timed];
+
+// The Woodpecker method: the same 50 puzzles, again and again, each cycle faster than the last. A puzzle
+// you miss goes back to the end of the line, so a cycle only ends when all 50 are solved.
+export const WOODPECKER_SIZE = 50;
+// 50 puzzles spread evenly from the easiest to the hardest, the same ones for everybody
+export function woodpeckerSet(tactics) {
+  const sorted = [...tactics].sort((a, b) => a.rating - b.rating || (a.fen < b.fen ? -1 : 1));
+  return Array.from({ length: Math.min(WOODPECKER_SIZE, sorted.length) }, (_, i) => sorted[Math.floor((i + 0.5) * sorted.length / WOODPECKER_SIZE)]);
+}
+
+const woodpecker = {
+  id: 'woodpecker', icon: '🐦', title: 'Woodpecker', group: 'Tactics',
+  summary: '50 puzzles, over and over. Each cycle should take less time than the last.',
+  best: stats => stats.woodpecker?.length ? `Best cycle: ${clock(Math.min(...stats.woodpecker.map(c => c.seconds)))} · ${stats.woodpecker.length} done` : 'Practise',
+  start(ui, data) {
+    const board = ui.board();
+    const set = woodpeckerSet(data.tactics);
+    let run = null;
+    const cycles = () => ui.best('woodpecker') || [];
+    const show = () => {
+      const done = cycles();
+      ui.stats([['Solved', `${run ? run.solved : 0}/${set.length}`], ['Misses', run?.misses ?? 0], ['Time', run ? clock(run.seconds) : '–'],
+        ['Cycle', done.length + (run ? 1 : 0)], ['Best', done.length ? clock(Math.min(...done.map(c => c.seconds))) : '–']]);
+    };
+    function ready() {
+      run?.puzzle?.stop();
+      run = null;
+      board.show({ game: new Chess(), orientation: 'w', movable: null });
+      ui.status('');
+      const done = cycles();
+      ui.say(done.length ? `Last cycle: ${clock(done[0].seconds)} with ${done[0].misses} miss${done[0].misses === 1 ? '' : 'es'}.` : 'Your first cycle sets the time to beat.');
+      ui.buttons([{ label: 'Start a cycle', primary: true, onClick: begin, id: 'drill-start' }]);
+      show();
+    }
+    function begin() {
+      run = { queue: [...set], solved: 0, misses: 0, seconds: 0, puzzle: null, failed: false };
+      ui.every(1000, () => { if (run && !run.over) { run.seconds++; show(); } });
+      next();
+    }
+    function next() {
+      run.puzzle?.stop();
+      if (!run.queue.length) return finish();
+      const puzzle = run.queue.shift();
+      run.failed = false;
+      ui.say('');
+      ui.buttons([{ label: 'Skip (counts as a miss)', onClick: () => run.puzzle.giveUp() }]);
+      run.puzzle = runPuzzle(ui, board, puzzle, solved => {
+        if (solved) run.solved++;
+        else { run.misses++; run.failed = true; run.queue.push(puzzle); } // back to the end of the line
+        show();
+        if (solved) ui.later(500, next);
+        else {
+          ui.say('Not that one. The arrow shows the move; this puzzle comes round again at the end.', true);
+          ui.buttons([{ label: 'Next', primary: true, onClick: next, id: 'drill-next' }]);
+        }
+      });
+      ui.status(`${sideName(run.puzzle.solver)} to move`);
+      show();
+    }
+    function finish() {
+      run.over = true;
+      const result = { seconds: run.seconds, misses: run.misses };
+      const before = cycles();
+      const faster = !before.length || result.seconds < Math.min(...before.map(c => c.seconds));
+      ui.log('woodpecker', result);
+      ui.status('Cycle complete');
+      ui.say(`${clock(result.seconds)} with ${result.misses} miss${result.misses === 1 ? '' : 'es'}${before.length ? (faster ? ': your fastest cycle yet.' : `. Your best is ${clock(Math.min(...before.map(c => c.seconds)))}.`) : '. That is the time to beat.'}`, false);
+      ui.buttons([{ label: 'Another cycle', primary: true, onClick: begin, id: 'drill-start' }]);
+      show();
+    }
+    ready();
+  },
+};
+
+export const puzzleDrills = [rush, woodpecker, sacrifices, bluffs, mates, timed];

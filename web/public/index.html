@@ -484,6 +484,7 @@
         <a href="#learn" data-tab="lessons">Lessons</a>
         <a href="#learn/search" data-tab="search">Search</a>
         <a href="#learn/games" data-tab="games">Games database</a>
+        <a href="#learn/openings" data-tab="openings">Openings</a>
         <a href="#learn/insights" data-tab="insights">Insights</a>
         <a href="#learn/blog" data-tab="blog">Blog</a>
       </div>
@@ -521,6 +522,8 @@
           <p class="muted">Type a Chess.com username to see a recent record and grade the latest games for Insights. Read-only; no login.</p>
           <div class="buttons"><input id="ins-cc-user" type="text" placeholder="Chess.com username" autocomplete="off" aria-label="Chess.com username"><button id="ins-cc-go">Grade latest 3</button></div>
           <p id="ins-cc-record"></p>
+        <div class="buttons"><button id="ins-cc-stats">Show statistics for the last year</button></div>
+        <div id="ins-cc-games"></div>
           <p class="feedback" id="ins-cc-message"></p>
         </div>
         <div id="ins-main">
@@ -554,6 +557,22 @@
           <button class="primary big" id="ins-next" hidden>Next</button>
           <button id="ins-skip">Show me</button>
           <button id="ins-stop">Back to Insights</button>
+        </aside>
+      </div>
+
+      <div class="game" id="learn-openings" hidden>
+        <div class="table"><div id="op-board"></div></div>
+        <aside class="panel">
+          <h2 id="op-title">Openings</h2>
+          <p class="muted" id="op-sub">Every named opening from the Lichess opening list. Pick one to step through its moves.</p>
+          <input id="op-search" type="search" placeholder="Search openings or an ECO code like B90" aria-label="Search openings" autocomplete="off">
+          <div class="found-list op-list" id="op-list"></div>
+          <div id="op-detail" hidden>
+            <p><strong id="op-moves"></strong></p>
+            <div class="buttons"><button id="op-first" aria-label="Start">⏮</button><button id="op-prev" aria-label="Back one move">◀</button><button id="op-next" aria-label="Forward one move">▶</button><button id="op-last" aria-label="End of the line">⏭</button></div>
+            <div class="buttons"><button class="primary" id="op-play">Play it against Chessy</button><button id="op-copy">Copy the moves</button><button id="op-back">All openings</button></div>
+            <p class="muted" id="op-note"></p>
+          </div>
         </aside>
       </div>
 
@@ -605,6 +624,48 @@
       </div>
     </section>
 
+    <section class="view" id="report-view" hidden>
+      <div class="page report">
+        <div class="card">
+          <h2>Profile report</h2>
+          <div class="buttons"><input id="report-user" type="text" placeholder="Lichess username" autocomplete="off" aria-label="Lichess username"><button class="primary" id="report-go">Show report</button></div>
+          <p class="feedback" id="report-message" aria-live="polite"></p>
+        </div>
+        <div class="report-layout" id="report-body" hidden>
+          <aside class="card" id="report-formats"></aside>
+          <div id="report-main">
+            <div class="card">
+              <h2 id="report-name"></h2>
+              <p class="report-rating"><strong id="report-rating"></strong> <span class="muted" id="report-rating-note"></span></p>
+              <p id="report-better"></p>
+              <p id="report-accuracy"></p>
+              <div class="segmented" id="report-period" role="group" aria-label="Period"></div>
+            </div>
+            <div class="stats five" id="report-stats"></div>
+            <div class="card"><h2>Rating</h2><svg id="report-graph" viewBox="0 0 320 92" role="img" aria-label="Rating over the period"></svg></div>
+            <div class="card"><h2>Results</h2><div class="resultbar" id="report-bar"></div><p id="report-record"></p></div>
+            <div class="card"><h2>Best wins</h2><ol id="report-best"></ol></div>
+            <div class="card"><h2>Worst losses</h2><ol id="report-worst"></ol></div>
+            <div class="card">
+              <h2>Game statistics</h2>
+              <p class="muted" id="report-games-note"></p>
+              <div class="buttons"><button id="report-older">Load 500 older games</button></div>
+              <p class="muted">Other accounts of the same player, combined into these statistics (rating tables then mix the accounts):</p>
+              <div class="buttons"><input id="report-extra" type="text" placeholder="Other Lichess usernames, separated by commas" autocomplete="off" aria-label="Other Lichess usernames"><input id="report-extra-cc" type="text" placeholder="Chess.com username" autocomplete="off" aria-label="Chess.com username"><button id="report-combine">Combine</button></div>
+            </div>
+            <div id="report-games"></div>
+            <div class="card">
+              <h2>Compare with another player</h2>
+              <div class="buttons"><input id="report-compare-user" type="text" placeholder="Lichess username" autocomplete="off" aria-label="Lichess username to compare with"><button id="report-compare-go">Compare</button></div>
+              <p class="feedback" id="report-compare-message" aria-live="polite"></p>
+              <div id="report-compare"></div>
+            </div>
+            <p><a id="report-link" target="_blank" rel="noopener noreferrer">All of this on Lichess</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="view" id="profile-view" hidden>
       <div class="page">
         <div class="card identity">
@@ -627,6 +688,7 @@
             <div class="buttons"><button id="ls-sync">Sync now</button><button class="danger" id="ls-unlink">Log out and unlink</button></div>
             <p class="muted" id="ls-expired" hidden>Your Lichess login has expired. Log in again to sync.</p>
           </div>
+          <p><a class="button" id="open-report" href="#report">Open your profile report</a></p>
           <p class="feedback" id="ls-message" aria-live="polite"></p>
         </div>
         <div class="stats three">
