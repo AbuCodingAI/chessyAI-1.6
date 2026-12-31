@@ -37,6 +37,7 @@ const GOOD_CP = 50;       // at most 0.5
 const ONLY_MOVE_GAP = 12; // points of winning chance the next best move must give up
 const INTERESTING_STILL = 70; // a sacrifice only counts as interesting if it still leaves this much winning chance
 const CUSHION = 3; // a sacrifice that leaves the mover this far ahead in material risks nothing: it is neither brilliant nor interesting
+const CRUSHING = 95; // already this winning (about +8), a sacrifice only simplifies: it is neither brilliant nor interesting, unless it mates
 const DEFENCE_GAP = 25; // in check, with every other reply losing this much winning chance, a sacrifice is a rescue
 // The worst move: it throws away a win for a loss. From a clear advantage to being mated (+M1 to -M1, or +3 to -M4),
 // or it hangs a queen in a position that was level, where hardly anything could have been worse
@@ -135,7 +136,8 @@ export function classify(move, before, after, facts = {}) {
   const unique = gap >= Math.max(level ? 5 : 0, 30 * Math.max(0, strict - 0.1) / 0.9);
   const enough = facts.underpromotion || facts.lost === undefined || facts.lost >= 2 + 2 * strict;
   // Up tons of material, giving back an exchange is no sacrifice: what is left after it must not still be a big lead
-  const cushioned = facts.lead !== undefined && facts.lost !== undefined && !facts.underpromotion && facts.lead - facts.lost >= CUSHION;
+  const crushing = facts.lead !== undefined && wpBest >= CRUSHING && !isMate(bestScore) && !isMate(played);
+  const cushioned = crushing || (facts.lead !== undefined && facts.lost !== undefined && !facts.underpromotion && facts.lead - facts.lost >= CUSHION);
   // Answering a check where the other replies are plainly bad is a rescue, not a creative sacrifice: great at most
   const defending = !!facts.inCheck && (wpSecond === null || wpBest - wpSecond >= DEFENCE_GAP);
   const daring = !!(facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && unique && enough && !cushioned && !defending;

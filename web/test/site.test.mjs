@@ -155,7 +155,11 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, lost: 3, lead: 0, inCheck: true }), 'great');
   assert.equal(kind(view(0, 'h5h7', -20), 'h5h7', 0, { sacrifice: true, lost: 3, lead: 0, inCheck: true }), 'best'); // the others are not plainly bad: not even great
   assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, lost: 3, lead: 0 }), 'brilliant'); // the same move out of check
-  assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true, lost: 5, lead: -2 }), 'interesting'); // behind, sacrificing a rook, still winning
+  assert.equal(kind(view(620, 'a1a2'), 'h5h7', 400, { sacrifice: true, lost: 5, lead: -2 }), 'interesting'); // behind, sacrificing a rook, still winning
+  // already crushing (about +11): giving back a queen only removes counterplay, so it is not interesting or brilliant
+  assert.notEqual(kind(view(1100, 'a1a2'), 'h5h7', 700, { sacrifice: true, lost: 6, lead: 8 }), 'interesting');
+  assert.notEqual(kind(view(1100, 'a1a2'), 'h5h7', 1100, { sacrifice: true, lost: 6, lead: 2 }), 'brilliant');
+  assert.equal(kind(view(MATE - 3, 'a1a2'), 'd5g8', MATE - 7, { sacrifice: true, lost: 9, lead: 3 }), 'interesting'); // a sacrifice for mate still counts
   assert.equal(kind(view(620, 'a1a2'), 'h5h7', 250, { sacrifice: true, lost: 5, lead: -2 }), 'interesting'); // rook sac, +2.5 instead of +6.2: still winning, another move won more
   assert.equal(kind(view(620, 'a1a2'), 'h5h7', 120, { sacrifice: true, lost: 5, lead: -2 }), 'missed'); // but only +1.2: the win is mostly gone
   assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true, lost: 1, lead: 0 }), 'good'); // a pawn offered is not enough for !?
