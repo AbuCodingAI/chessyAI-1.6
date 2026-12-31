@@ -14,6 +14,9 @@ const SPEEDS = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'C
 const reviewLink = g => g.source === 'lichess' ? { href: `#review/lichess/${g.id}`, textContent: 'Review' } : { href: g.url, textContent: 'Chess.com', target: '_blank', rel: 'noopener noreferrer' };
 
 // `games` is the whole list; the speed and colour pickers narrow what the sections use
+const BAND_KEY = 'statsBand';
+const readBand = () => { try { return { step: 100, from: '', to: '', ...JSON.parse(localStorage.getItem(BAND_KEY)) }; } catch { return { step: 100, from: '', to: '' }; } };
+
 export function renderGameStats(box, games, { speed = 'all', color = 'all' } = {}) {
   box.replaceChildren();
   if (!games.length) return box.append(el('p', { className: 'muted', textContent: 'No games to show yet.' }));
@@ -31,9 +34,19 @@ export function renderGameStats(box, games, { speed = 'all', color = 'all' } = {
   box.append(el('p', { textContent: `${all.games.toLocaleString()} games: ${all.win} won, ${all.draw} drawn, ${all.loss} lost (${pct(all.winRate)} win rate, ${pct(all.score)} score).` }));
 
   // The headline: how the results change with the opponent's rating
-  const bands = byOpponentRating(list);
-  box.append(card('Performance by opponent rating',
-    table(['Opponent rating', 'Games', 'Win rate', '', 'Score', 'W-D-L'], bands.map(b => [`${b.from}–${b.to}`, String(b.games), pct(b.winRate), bar(b.winRate), pct(b.score), wdl(b)])),
+  const band = readBand();
+  const rerender = () => renderGameStats(box, games, { speed, color });
+  const range = (label, key, placeholder) => el('label', { className: 'field' }, label, ' ', el('input', {
+    type: 'number', min: 0, max: 4000, step: 50, value: band[key], placeholder, onchange: event => { localStorage.setItem(BAND_KEY, JSON.stringify({ ...band, [key]: event.target.value })); rerender(); },
+  }));
+  const picker = el('div', { className: 'buttons' },
+    el('label', { className: 'field' }, 'Band size ', el('select', { onchange: event => { localStorage.setItem(BAND_KEY, JSON.stringify({ ...band, step: Number(event.target.value) })); rerender(); } },
+      ...[25, 50, 100, 150, 200, 300, 500].map(n => el('option', { value: n, textContent: String(n), selected: n === Number(band.step) })))),
+    range('From rating', 'from', 'any'), range('To rating', 'to', 'any'));
+  const inside = list.filter(g => (band.from === '' || g.oppRating >= Number(band.from)) && (band.to === '' || g.oppRating <= Number(band.to)));
+  const bands = byOpponentRating(inside, Number(band.step) || 100, band.from === '' ? 0 : Number(band.from));
+  box.append(card('Performance by opponent rating', picker,
+    table(['Opponent rating', 'Games', 'Win rate', '', 'Score', 'W-D-L'], bands.map(b => [`${b.from}–${band.to === '' ? b.to : Math.min(b.to, Number(band.to))}`, String(b.games), pct(b.winRate), bar(b.winRate), pct(b.score), wdl(b)])),
     el('p', { className: 'muted', textContent: bandNote(bands) || 'Win rate is wins divided by games; score counts a draw as half.' })));
 
   const averages = rollingAverages(list), change = recentChange(list, 30);

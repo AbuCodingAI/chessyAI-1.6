@@ -408,7 +408,7 @@
             <button id="review-share" disabled>Save report image</button>
             <details class="legend">
               <summary>How moves are graded</summary>
-              <p><span class="badge kind-brilliant">!!</span> <b>Brilliant</b>: a sacrifice or underpromotion that is the top engine move (or within 0.2 of it) and keeps your advantage.<br>
+              <p><span class="badge kind-brilliant">!!</span> <b>Brilliant</b>: a sacrifice or underpromotion that is the top engine move (or within 0.2 of it) and keeps your advantage. Not when you stay well ahead in material afterwards, and not for a reply to a check where the other moves are plainly bad (that is Great at most).<br>
                  <span class="badge kind-interesting">!?</span> <b>Interesting</b>: a sacrifice that was not the best move (mate in 4 instead of mate in 2, +8 instead of +31) but still keeps a clear advantage.<br>
                  <span class="badge kind-great">!</span> <b>Great</b>: the only good move, but not a sacrifice.<br>
                  <span class="badge kind-best">★</span> <b>Best</b>: the engine's top choice.<br>
@@ -417,7 +417,9 @@
                  <span class="badge kind-book">📖</span> <b>Book</b>: opening theory.<br>
                  <span class="badge kind-inaccuracy">?!</span> <b>Inaccuracy</b>, <span class="badge kind-mistake">?</span> <b>Mistake</b>,
                  <span class="badge kind-blunder">??</span> <b>Blunder</b>: the position gets clearly worse (5, 10 or 15 points of winning chance).<br>
-                 <span class="badge kind-missed">✕</span> <b>Missed</b>: there was something really good, and this move let most of it go without losing the game.</p>
+                 <span class="badge kind-missed">✕</span> <b>Missed</b>: there was something really good, and this move let most of it go without losing the game.<br>
+                 <span class="badge kind-worst">???</span> <b>Worst move</b>: shown only when it happens. A win turned into being mated (+M1 to -M1, +3 to -M4), or a queen hung in a level position.<br>
+                 <span class="badge kind-turning">↻</span> <b>Turning point</b>: shown only when it happens, in a game that was won. The move after which the winner, who was losing or level, is clearly better and never lets it go.</p>
               <p>Grades are the Chessy engine's opinion after a quick look at each position, so treat close calls with care.
                  Opening names come from the Lichess opening database (CC0).</p>
             </details>

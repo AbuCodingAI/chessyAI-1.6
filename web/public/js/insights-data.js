@@ -26,7 +26,7 @@ export function compactReview({ game, headers, result, notes, items, opening, ex
     extras?.[i]?.piece ?? '', extras?.[i]?.theme ?? '', extras?.[i]?.left ?? null,
   ]);
   const sans = game.moves.map(m => m.san);
-  const mistakes = notes.map((note, i) => ({ note, i })).filter(({ note }) => ['mistake', 'blunder', 'missed'].includes(note.kind) && note.best)
+  const mistakes = notes.map((note, i) => ({ note, i })).filter(({ note }) => ['mistake', 'blunder', 'missed', 'worst'].includes(note.kind) && note.best)
     .sort((a, b) => b.note.loss - a.note.loss).slice(0, 12)
     .map(({ note, i }) => ({ ply: i, fen: game.fens[i], best: note.best, san: sans[i], kind: note.kind, side: game.moves[i].color === 'w' ? 0 : 1 }));
   return {
@@ -64,7 +64,7 @@ export function metrics(records, player) {
 
   const phases = PHASES.map(([id, name]) => {
     const moves = ratedMoves.filter(m => m[5] === id);
-    return { id, name, moves: moves.length, accuracy: moves.length >= 5 ? gameAccuracy(moves.map(noteOf)) : null, blunders: moves.length ? 100 * moves.filter(m => m[1] === 'blunder').length / moves.length : null };
+    return { id, name, moves: moves.length, accuracy: moves.length >= 5 ? gameAccuracy(moves.map(noteOf)) : null, blunders: moves.length ? 100 * moves.filter(m => (m[1] === 'blunder' || m[1] === 'worst')).length / moves.length : null };
   });
 
   // Winning positions (75% or better at some point): how many were won. Lost ones (25% or worse): how many were saved.
@@ -91,7 +91,7 @@ export function metrics(records, player) {
   const openings = [...byOpening.values()].sort((a, b) => b.games - a.games).map(o => ({ name: o.name, games: o.games, score: o.scored ? 100 * o.points / o.scored : null, accuracy: mean(o.accuracies) }));
 
   // Which pieces the mistakes come from, and what the engine's move would have done: [piece, theme, clock] sit at the end of a move
-  const BAD = ['mistake', 'blunder', 'missed'];
+  const BAD = ['mistake', 'blunder', 'missed', 'worst'];
   const pieces = ['q', 'r', 'b', 'n', 'p', 'k'].map(type => {
     const moves = ratedMoves.filter(m => m[7] === type);
     return { type, moves: moves.length, bad: moves.filter(m => BAD.includes(m[1])).length };
@@ -104,7 +104,7 @@ export function metrics(records, player) {
   const time = { known: clocked.length, trouble: hurried.length, troubleRate: rate(hurried), calmRate: rate(calm) };
 
   const daring = { brilliant: ratedMoves.filter(m => m[1] === 'brilliant').length, interesting: ratedMoves.filter(m => m[1] === 'interesting').length };
-  const blunderRate = per100(['blunder']), mistakeRate = per100(['mistake', 'blunder', 'missed']);
+  const blunderRate = per100(['blunder', 'worst']), mistakeRate = per100(['mistake', 'blunder', 'missed', 'worst']);
   return {
     games: games.length, accuracy: mean(games.map(g => g.accuracy).filter(a => a !== null)),
     series: games.filter(g => g.accuracy !== null).map(g => g.accuracy),
@@ -151,7 +151,7 @@ export const PIECE_NAMES = { p: 'pawns', n: 'knights', b: 'bishops', r: 'rooks',
 // The kinds of mistake you keep making: piece and phase together. fixed: { id: time you marked it fixed }.
 // Counts only mistakes since then, so a fixed one that comes back shows up again.
 export function mistakeTypes(records, player, fixed = {}) {
-  const BAD = ['mistake', 'blunder', 'missed'], types = new Map();
+  const BAD = ['mistake', 'blunder', 'missed', 'worst'], types = new Map();
   for (const record of records) {
     const side = sideOf(record, player);
     if (side < 0) continue;

@@ -71,11 +71,14 @@ export const speedsPlayed = games => [...new Set(games.map(g => g.speed))].filte
   .sort((a, b) => games.filter(g => g.speed === b).length - games.filter(g => g.speed === a).length);
 
 // Results by the opponent's rating, in bands of `step` (1600-1699 and so on), lowest first
-export function byOpponentRating(games, step = 100) {
+// With `origin`, the bands start there instead of at a multiple of the step (a range of 1625 to 1900 in steps of 50
+// gives 1625-1674, 1675-1724 and so on)
+export function byOpponentRating(games, step = 100, origin = 0) {
   const bands = new Map();
   for (const g of games) {
     if (!Number.isFinite(g.oppRating)) continue;
-    const from = Math.floor(g.oppRating / step) * step;
+    if (g.oppRating < origin) continue;
+    const from = origin + Math.floor((g.oppRating - origin) / step) * step;
     if (!bands.has(from)) bands.set(from, []);
     bands.get(from).push(g);
   }

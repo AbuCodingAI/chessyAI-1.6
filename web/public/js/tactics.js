@@ -35,7 +35,7 @@ export function isQuiet(game) {
 }
 
 // fens: the position before the first move and after each move. moves: [{ uci, color, from, to }].
-// Returns one object per move: { legalCount, mate, recapture, underpromotion, lost, sacrifice }
+// Returns one object per move: { legalCount, mate, recapture, underpromotion, lost, lead, sacrifice }
 export function moveFacts(fens, moves) {
   return moves.map((move, i) => {
     const before = new Chess(fens[i]);
@@ -61,6 +61,8 @@ export function moveFacts(fens, moves) {
       recapture: !!(played?.captured && wasCapture && previous.to === move.to),
       underpromotion: !!(played?.promotion && played.promotion !== 'q'),
       lost, // points of material given up once the captures are played out
+      inCheck: before.isCheck(), // the mover was in check
+      lead: mine, // the mover's material lead before the move (negative when behind)
       sacrifice: lost >= 2 || (lost >= 1 && offered),
     };
   });
@@ -97,7 +99,7 @@ export function moveExtras(game, items, notes, clocks) {
   return notes.map((note, i) => {
     let piece = '', theme = '';
     try { piece = new Chess(game.fens[i]).get(game.moves[i].from)?.type ?? ''; } catch { /* unknown */ }
-    if (['inaccuracy', 'mistake', 'blunder', 'missed'].includes(note.kind)) {
+    if (['inaccuracy', 'mistake', 'blunder', 'missed', 'worst'].includes(note.kind)) {
       const why = explainMove(game.fens[i], game.moves[i].uci, items[i]?.best, note.bestScore);
       theme = /checkmate/.test(why) ? 'mate' : /wins/.test(why) ? 'material' : '';
     }

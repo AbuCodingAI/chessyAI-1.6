@@ -312,10 +312,10 @@ button.count.label:hover { text-decoration: underline; }
 .kind-brilliant { --k: #1baca6; } .kind-great { --k: #5c8bb0; } .kind-interesting { --k: #8e5bd0; } .kind-best { --k: #6fa33a; }
 .kind-excellent { --k: #8fb548; } .kind-good { --k: #98958f; } .kind-book { --k: #a88865; }
 .kind-forced { --k: #8a8a8a; } .kind-inaccuracy { --k: #d9ac00; } .kind-mistake { --k: #e58f2a; } .kind-blunder { --k: #ca3431; }
-.kind-missed { --k: #d95a86; }
+.kind-missed { --k: #d95a86; } .kind-worst { --k: #7a1010; } .kind-turning { --k: #1c7ed6; }
 .ply.brilliant { color: #1baca6; font-weight: 700; } .ply.great { color: #5c8bb0; font-weight: 700; } .ply.interesting { color: #8e5bd0; font-weight: 700; }
 .ply.best { color: #6fa33a; } .ply.book { color: #a88865; } .ply.inaccuracy { color: #b39100; }
-.ply.mistake { color: #d98100; } .ply.blunder { color: #ca3431; font-weight: 700; } .ply.missed { color: #d95a86; font-weight: 600; }
+.ply.mistake { color: #d98100; } .ply.blunder { color: #ca3431; font-weight: 700; } .ply.missed { color: #d95a86; font-weight: 600; } .ply.worst { color: #7a1010; font-weight: 800; }
 .ply.current.brilliant, .ply.current.great, .ply.current.interesting, .ply.current.best, .ply.current.book, .ply.current.inaccuracy,
 .ply.current.mistake, .ply.current.blunder, .ply.current.missed { color: var(--accent-text); }
 .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.55em; height: 1.55em; padding: 0 .25em;
@@ -352,7 +352,7 @@ table.summary td:not(:first-child), table.summary th:not(:first-child) { text-al
 .graph-line { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .graph-mid { stroke: #8a8780; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .graph-now { stroke: #e8a33d; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.dot.mistake { fill: #d98100; } .dot.blunder { fill: #ca3431; }
+.dot.mistake { fill: #d98100; } .dot.blunder { fill: #ca3431; } .dot.worst { fill: #7a1010; }
 .nav-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
 .board svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .buttons { grid-template-columns: repeat(2, 1fr); }

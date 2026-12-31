@@ -21,22 +21,30 @@ import { shownCp } from './evalmode.js';
 
 export const MATE = 32000;
 
-export const KINDS = ['brilliant', 'great', 'interesting', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'missed', 'blunder'];
+export const KINDS = ['brilliant', 'great', 'interesting', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'missed', 'blunder', 'worst'];
 export const LABELS = {
   brilliant: 'Brilliant', great: 'Great move', interesting: 'Interesting', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book',
-  forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', missed: 'Missed', blunder: 'Blunder',
+  forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', missed: 'Missed', blunder: 'Blunder', worst: 'Worst move',
 };
 // What a grade looks like in a small round badge
-export const ICONS = { brilliant: '!!', great: '!', interesting: '!?', best: '★', excellent: '✔', good: '✓', book: '📖', forced: '→', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??' };
+export const ICONS = { brilliant: '!!', great: '!', interesting: '!?', best: '★', excellent: '✔', good: '✓', book: '📖', forced: '→', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??', worst: '???' };
 export const SYMBOLS = {
-  brilliant: '!!', great: '!', interesting: '!?', best: '', excellent: '', good: '', book: '', forced: '', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??',
+  brilliant: '!!', great: '!', interesting: '!?', best: '', excellent: '', good: '', book: '', forced: '', inaccuracy: '?!', mistake: '?', missed: '✕', blunder: '??', worst: '???',
 };
 
 const EXCELLENT_CP = 20;  // gives up at most 0.2 of a pawn
 const GOOD_CP = 50;       // at most 0.5
 const ONLY_MOVE_GAP = 12; // points of winning chance the next best move must give up
 const INTERESTING_STILL = 70; // a sacrifice only counts as interesting if it still leaves this much winning chance
-const INTERESTING_LOSS = 10;  // and gives up less than this compared with the best move
+const CUSHION = 3; // a sacrifice that leaves the mover this far ahead in material risks nothing: it is neither brilliant nor interesting
+const DEFENCE_GAP = 25; // in check, with every other reply losing this much winning chance, a sacrifice is a rescue
+// The worst move: it throws away a win for a loss. From a clear advantage to being mated (+M1 to -M1, or +3 to -M4),
+// or it hangs a queen in a position that was level, where hardly anything could have been worse
+const WORST_FROM = 60;      // winning chance before the move, for the mate case
+const WORST_LEVEL = [35, 65]; // and the range that counts as level for the hung piece
+const WORST_QUEEN = 9;
+const WORST_LOSS = 40;
+const INTERESTING_LOSS = 25;  // and gives up less than this compared with the best move (a sacrifice that is still clearly winning is the point, even when another move won more)
 const MISSED_BEST = 75;   // winning chance of the move that was missed (a clear advantage)
 const MISSED_STILL = 40;  // and what the move played still holds: the game was not thrown away
 
@@ -126,7 +134,11 @@ export function classify(move, before, after, facts = {}) {
   const gap = wpSecond === null ? 100 : wpBest - wpSecond;
   const unique = gap >= Math.max(level ? 5 : 0, 30 * Math.max(0, strict - 0.1) / 0.9);
   const enough = facts.underpromotion || facts.lost === undefined || facts.lost >= 2 + 2 * strict;
-  const daring = !!(facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && unique && enough;
+  // Up tons of material, giving back an exchange is no sacrifice: what is left after it must not still be a big lead
+  const cushioned = facts.lead !== undefined && facts.lost !== undefined && !facts.underpromotion && facts.lead - facts.lost >= CUSHION;
+  // Answering a check where the other replies are plainly bad is a rescue, not a creative sacrifice: great at most
+  const defending = !!facts.inCheck && (wpSecond === null || wpBest - wpSecond >= DEFENCE_GAP);
+  const daring = !!(facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && unique && enough && !cushioned && !defending;
   if (facts.book) kind = 'book';
   else if (facts.forced) kind = 'forced';
   else if (isBest) {
@@ -134,9 +146,12 @@ export function classify(move, before, after, facts = {}) {
     if (daring) kind = 'brilliant';
     else if (onlyMove) kind = 'great';
     else kind = 'best';
+  } else if ((isMate(played) && played < 0 && wpBest >= WORST_FROM) ||
+    (facts.lost >= WORST_QUEEN && wpBest >= WORST_LEVEL[0] && wpBest <= WORST_LEVEL[1] && loss >= WORST_LOSS)) {
+    kind = 'worst';
   } else if (daring && !isMate(bestScore) && !isMate(played) && cp <= EXCELLENT_CP * (1.5 - strict) && loss < 5 * (1.5 - strict)) {
     kind = 'brilliant'; // a sacrifice as good as the top move, give or take 0.2
-  } else if ((facts.sacrifice || facts.underpromotion) && !obvious && wpBest >= 40 && winPercent(played) >= INTERESTING_STILL && loss < INTERESTING_LOSS) {
+  } else if ((facts.sacrifice || facts.underpromotion) && !obvious && !cushioned && !defending && (facts.underpromotion || facts.lost === undefined || facts.lost >= 2) && wpBest >= 40 && winPercent(played) >= INTERESTING_STILL && loss < INTERESTING_LOSS) {
     // A sacrifice that was not the best move, like mate in 4 instead of mate in 2, or +8 instead of +31,
     // but the edge is still there: interesting
     kind = 'interesting';
@@ -214,11 +229,31 @@ export function summarize(notes, moves, ratings = {}) {
 
 // The moments worth a look: the moves that stand out, in the order played
 export function keyMoments(notes) {
-  const worth = new Set(['brilliant', 'great', 'interesting', 'mistake', 'missed', 'blunder']);
+  const worth = new Set(['brilliant', 'great', 'interesting', 'mistake', 'missed', 'blunder', 'worst']);
   return notes.map((note, index) => ({ index, kind: note.kind, loss: note.loss })).filter(m => worth.has(m.kind));
 }
 
 // Scores from White's point of view for each position, given who is to move
 export function whiteScores(items, turns) {
   return items.map((item, i) => (turns[i] === 'w' ? item.score : -item.score));
+}
+
+// The turning point of a decided game: the move after which the eventual winner, who was losing or level before it,
+// is clearly better and never lets that go. It is a move of the loser (the slip the winner took advantage of).
+// scores: White's centipawn score of each position (one more than there are moves); colors: who made each move;
+// result: '1-0' or '0-1'. Returns the index of the move, or null (a draw, an unfinished game, or no single moment).
+const TURN_BEFORE = 55;  // the winner's winning chance before it was at most this
+const TURN_AFTER = 70;   // and right after at least this
+const TURN_STAYS = 60;   // and it never drops below this again
+const TURN_JUMP = 20;
+export function turningPoint(scores, colors, result) {
+  const winner = result === '1-0' ? 'w' : result === '0-1' ? 'b' : null;
+  if (!winner || scores.length !== colors.length + 1) return null;
+  const chance = scores.map(score => winPercent(winner === 'w' ? score : -score));
+  for (let k = 0; k < colors.length; k++) {
+    if (colors[k] === winner) continue;
+    if (chance[k] > TURN_BEFORE || chance[k + 1] < TURN_AFTER || chance[k + 1] - chance[k] < TURN_JUMP) continue;
+    if (chance.slice(k + 1).every(c => c >= TURN_STAYS)) return k;
+  }
+  return null;
 }

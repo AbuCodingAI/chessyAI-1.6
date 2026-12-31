@@ -10,7 +10,7 @@ import * as lichess from './lichess.js';
 import * as chesscom from './chesscom.js';
 import { parsePgn, splitGames, variantOf, replay, positionAfter, buildPgn, buildAnnotatedPgn } from './pgn.js';
 import { shownCp } from './evalmode.js';
-import { ratingFrom, annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
+import { turningPoint, isMate, ratingFrom, annotate, classify, summarize, keyMoments, winPercent, showScore, whiteScores, KINDS, LABELS, SYMBOLS, ICONS } from './analysis.js';
 import { moveFacts, explainMove, moveExtras } from './tactics.js';
 import { loadOpenings, theory, bookMoves } from './openings.js';
 import { history as savedGames, pending, reviews, saveReviews, markActive, sound, profile, settings, save, applyEvalMode } from './store.js';
@@ -426,6 +426,14 @@ function turnAt(i) {
 }
 
 // Grades for the moves whose before-and-after positions have both been scored
+// The index of the turning point of a decided, fully analysed game (see analysis.js), or null
+function turning() {
+  const moves = review.game.moves;
+  const scored = review.items.filter(Boolean);
+  if (review.game.variant !== 'standard' || scored.length < moves.length + 1) return null;
+  return turningPoint(whiteScores(scored, scored.map((_, i) => turnAt(i))), moves.map(m => m.color), review.result);
+}
+
 function notes() {
   const ready = review.items.filter(Boolean).length; // analysis proceeds in order
   if (ready < 2) return [];
@@ -513,7 +521,7 @@ function saveReportImage() {
 function startQuiz() {
   const graded = notes();
   const side = review.orientation;
-  const worst = graded.map((note, i) => ({ note, i })).filter(({ note, i }) => review.game.moves[i].color === side && ['mistake', 'blunder', 'missed'].includes(note.kind) && review.items[i]?.best)
+  const worst = graded.map((note, i) => ({ note, i })).filter(({ note, i }) => review.game.moves[i].color === side && ['mistake', 'blunder', 'missed', 'worst'].includes(note.kind) && review.items[i]?.best)
     .sort((a, b) => b.note.loss - a.note.loss)[0];
   if (!worst) return;
   review.quiz = { ply: worst.i, done: false };
@@ -727,7 +735,7 @@ function render() {
   $('review-copy-annotated').disabled = !(game.variant === 'standard' && graded.length === moves.length && moves.length > 0 && !review.analysing);
   const here = moves[ply - 1];
   $('review-share').disabled = game.variant !== 'standard' || graded.length < 2;
-  $('review-quiz').disabled = game.variant !== 'standard' || review.analysing || !graded.some((n, i) => moves[i].color === orientation && ['mistake', 'blunder', 'missed'].includes(n.kind));
+  $('review-quiz').disabled = game.variant !== 'standard' || review.analysing || !graded.some((n, i) => moves[i].color === orientation && ['mistake', 'blunder', 'missed', 'worst'].includes(n.kind));
   $('review-play-here').disabled = game.variant !== 'standard' || !!review.branch || !game.fens?.[ply] || new Chess(game.fens[ply]).isGameOver();
 
   const item = review.items[ply];
@@ -770,6 +778,7 @@ function render() {
   $('review-note').className = `status ${note ? `kind-${note.kind}` : ''}`;
   fitNote($('review-note'), line);
 
+  review.turn = turning();
   showReport(graded, name);
   showTime(graded);
   drawGraph(graded, scores);
@@ -780,7 +789,8 @@ function render() {
     const kind = graded[i]?.kind;
     button.className = `ply ${kind ?? ''}${i + 1 === ply ? ' current' : ''}`;
     button.title = kind ? LABELS[kind] : '';
-    button.textContent = move.san + (kind ? SYMBOLS[kind] : '');
+    button.textContent = move.san + (kind ? SYMBOLS[kind] : '') + (i === review.turn ? ' ↻' : '');
+    if (i === review.turn) button.title = `${kind ? LABELS[kind] + ' · ' : ''}Turning point`;
     button.onclick = () => go(i + 1);
     list.push(button);
   });
@@ -902,11 +912,11 @@ function fitNote(element, text) {
 function describe(ply, note) {
   const move = review.game.moves[ply - 1];
   const facts = factsFor(ply - 1);
-  const head = `${Math.ceil(ply / 2)}${move.color === 'w' ? '.' : '…'} ${move.san}${SYMBOLS[note.kind]}`;
+  const head = `${Math.ceil(ply / 2)}${move.color === 'w' ? '.' : '…'} ${move.san}${SYMBOLS[note.kind]}${ply - 1 === review.turn ? ' ↻ Turning point of the game.' : ''}`;
   const best = bestSan(ply - 1);
   // The engine's evaluation of its own choice, for White
   const bestEval = showScore(move.color === 'w' ? note.bestScore : -note.bestScore);
-  const why = best && ['inaccuracy', 'mistake', 'blunder', 'missed'].includes(note.kind)
+  const why = best && ['inaccuracy', 'mistake', 'blunder', 'missed', 'worst'].includes(note.kind)
     ? explainMove(review.game.fens[ply - 1], move.uci, review.items[ply - 1]?.best, note.bestScore) : '';
   const engine = best ? ` Top engine move: ${best} (${bestEval}).${why ? ` ${why}.` : ''}` : '';
   // How the next best move compares, for the must-play moves
@@ -933,6 +943,7 @@ function describe(ply, note) {
       return `${head} Book: ${named ? `${named.name} (${named.eco}).` : 'opening theory.'}`;
     }
     case 'forced': return `${head} Forced: the only legal move.`;
+    case 'worst': return `${head} The worst move: ${isMate(note.played) && note.played < 0 ? 'a winning position became one that is mated' : 'it hangs a queen in a level position'}.${engine}`;
     default: return `${head} ${LABELS[note.kind]}: gives up ${note.loss.toFixed(0)}% winning chance.${facts.allowedSacrifice ? ' A sacrifice punished it, so it is graded gently.' : ''}${engine}`;
   }
 }
@@ -958,7 +969,7 @@ function showTime(graded) {
     if (low !== undefined) lines.push(`${who} was under 30 s from move ${Math.floor(low / 2) + 1}.`);
     const slow = mine.map(i => ({ i, s: spentOn(i) })).filter(x => x.s !== null).sort((a, b) => b.s - a.s)[0];
     if (slow && slow.s >= 20) lines.push(`${who}'s longest think: ${label(slow.i)} (${fmt(slow.s)}).`);
-    const rushed = mine.filter(i => graded[i] && ['mistake', 'blunder', 'missed'].includes(graded[i].kind) && (spentOn(i) ?? 99) <= 2);
+    const rushed = mine.filter(i => graded[i] && ['mistake', 'blunder', 'missed', 'worst'].includes(graded[i].kind) && (spentOn(i) ?? 99) <= 2);
     if (rushed.length) lines.push(`${who} went wrong in a hurry (2 s or less): ${rushed.slice(0, 4).map(label).join(', ')}.`);
   }
   box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: 'Time' }),
@@ -1022,7 +1033,7 @@ function showReport(graded, name) {
   rows.push(performance);
   for (const kind of KINDS) {
     const white = summary?.w.counts[kind] ?? 0, black = summary?.b.counts[kind] ?? 0;
-    if (kind === 'forced' && !white && !black) continue;
+    if ((kind === 'forced' || kind === 'worst') && !white && !black) continue; // these only show up when they happen
     const row = document.createElement('tr');
     row.className = `kind-${kind}${white + black ? '' : ' none'}`;
     const label = document.createElement('td');
@@ -1039,18 +1050,25 @@ function showReport(graded, name) {
   $('report-table').querySelector('tbody').replaceChildren(...rows);
 
   const moments = keyMoments(graded);
-  const strongest = moments.filter(m => m.kind === 'mistake' || m.kind === 'blunder').sort((a, b) => b.loss - a.loss).slice(0, 5);
+  const strongest = moments.filter(m => m.kind === 'mistake' || m.kind === 'blunder' || m.kind === 'worst').sort((a, b) => b.loss - a.loss).slice(0, 5);
   const shown = [...moments.filter(m => m.kind === 'brilliant' || m.kind === 'great' || m.kind === 'interesting'), ...strongest].sort((a, b) => a.index - b.index);
-  $('report-moments').replaceChildren(...shown.map(({ index, kind }) => {
+  const moment = ({ index, kind, turning = false }) => {
     const move = moves[index];
     const button = document.createElement('button');
     button.className = `moment kind-${kind}`;
-    button.append(Object.assign(document.createElement('i'), { className: 'badge', textContent: ICONS[kind] }),
-      ` ${Math.floor(index / 2) + 1}${move.color === 'w' ? '.' : '…'} ${move.san}  ${LABELS[kind]}`);
+    button.append(Object.assign(document.createElement('i'), { className: 'badge', textContent: turning ? '↻' : ICONS[kind] }),
+      ` ${Math.floor(index / 2) + 1}${move.color === 'w' ? '.' : '…'} ${move.san}  ${turning ? 'Turning point' : LABELS[kind]}`);
     button.onclick = () => go(index + 1);
     return button;
-  }));
-  $('report-moments').hidden = !shown.length;
+  };
+  const buttons = shown.map(moment);
+  if (review.turn !== null && review.turn !== undefined) { // only shows up when it happened
+    const at = review.turn;
+    const place = shown.findIndex(m => m.index > at);
+    buttons.splice(place < 0 ? buttons.length : place, 0, moment({ index: at, kind: 'turning', turning: true }));
+  }
+  $('report-moments').replaceChildren(...buttons);
+  $('report-moments').hidden = !buttons.length;
 }
 
 // Winning chance for White through the game; mistakes are marked
@@ -1074,7 +1092,7 @@ function drawGraph(graded, scores) {
   }
   parts.push(make('line', { x1: 0, y1: height / 2, x2: width, y2: height / 2, class: 'graph-mid' }));
   graded.forEach((note, i) => {
-    if (['brilliant', 'great', 'interesting', 'mistake', 'missed', 'blunder'].includes(note.kind)) {
+    if (['brilliant', 'great', 'interesting', 'mistake', 'missed', 'blunder', 'worst'].includes(note.kind)) {
       parts.push(make('circle', { cx: x(i + 1), cy: y(i + 1), r: 3.5, class: `dot ${note.kind}` }));
     }
   });

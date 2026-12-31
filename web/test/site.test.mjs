@@ -140,6 +140,25 @@ assert.ok(moveAccuracy(0) > 99.9 && moveAccuracy(30) < 30 && moveAccuracy(100) =
   assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true }), 'interesting');
   assert.equal(kind(view(800, 'a1a2'), 'h5h7', 100, { sacrifice: true }), 'missed'); // the edge is mostly gone: not interesting
   assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, {}), 'good'); // not a sacrifice
+  // up tons of material, giving back an exchange risks nothing: neither interesting nor brilliant
+  assert.notEqual(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true, lost: 2, lead: 7 }), 'interesting');
+  assert.notEqual(kind(only, 'h5h7', 0, { sacrifice: true, lost: 2, lead: 7 }), 'brilliant');
+  assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, lost: 5, lead: 2 }), 'brilliant'); // up 2, giving a rook leaves it behind: a real risk
+  assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, lost: 9, lead: 3 }), 'brilliant'); // up a knight, a queen sacrificed for mate: left at -6, a real risk
+  // the worst move: a win thrown away for a mate against, or a queen hung in a level position
+  assert.equal(kind(view(MATE - 1, 'a1a2'), 'h5h7', -(MATE - 2)), 'worst'); // +M1 to -M1
+  assert.equal(kind(view(300, 'a1a2'), 'h5h7', -(MATE - 8)), 'worst');       // +3 to -M4
+  assert.equal(kind(view(0, 'a1a2'), 'h5h7', -900, { lost: 9, lead: 0 }), 'worst'); // a queen hung in a level position
+  assert.equal(kind(view(0, 'a1a2'), 'h5h7', -300, { lost: 3, lead: 0 }), 'blunder'); // a knight is a blunder, not the worst
+  assert.notEqual(kind(view(-1500, 'a1a2'), 'h5h7', -(MATE - 8)), 'worst'); // already lost: nothing was thrown away
+  // in check, with the other replies plainly bad: a rescue, great at most
+  assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, lost: 3, lead: 0, inCheck: true }), 'great');
+  assert.equal(kind(view(0, 'h5h7', -20), 'h5h7', 0, { sacrifice: true, lost: 3, lead: 0, inCheck: true }), 'best'); // the others are not plainly bad: not even great
+  assert.equal(kind(only, 'h5h7', 0, { sacrifice: true, lost: 3, lead: 0 }), 'brilliant'); // the same move out of check
+  assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true, lost: 5, lead: -2 }), 'interesting'); // behind, sacrificing a rook, still winning
+  assert.equal(kind(view(620, 'a1a2'), 'h5h7', 250, { sacrifice: true, lost: 5, lead: -2 }), 'interesting'); // rook sac, +2.5 instead of +6.2: still winning, another move won more
+  assert.equal(kind(view(620, 'a1a2'), 'h5h7', 120, { sacrifice: true, lost: 5, lead: -2 }), 'missed'); // but only +1.2: the win is mostly gone
+  assert.equal(kind(view(3100, 'a1a2'), 'h5h7', 800, { sacrifice: true, lost: 1, lead: 0 }), 'good'); // a pawn offered is not enough for !?
   assert.equal(kind(view(30, 'e2e4'), 'd2d4', 15), 'excellent'); // gives up 0.15
   assert.equal(kind(view(30, 'e2e4'), 'd2d4', -5), 'good');      // gives up 0.35
   assert.equal(kind(view(0, 'e2e4'), 'd2d4', -60), 'inaccuracy'); // 0.6 from an equal position
@@ -979,6 +998,8 @@ console.log('seek times ok');
   // performance by opponent rating, in bands of 100
   const bands = s.byOpponentRating(mine);
   assert.deepEqual(bands.map(b => b.from), [1600, 1800]);
+  assert.deepEqual(s.byOpponentRating(mine, 50).map(b => b.from), [1600, 1650, 1800, 1850]);
+  assert.deepEqual(s.byOpponentRating(mine, 100, 1625).map(b => [b.from, b.to, b.games]), [[1625, 1724, 1], [1725, 1824, 1], [1825, 1924, 2]]); // from a chosen start: the bands begin there
   assert.deepEqual([bands[0].games, bands[0].win, bands[0].loss, bands[0].winRate], [3, 2, 1, 2 / 3]);
   assert.deepEqual([bands[1].games, bands[1].draw, bands[1].loss, bands[1].score], [3, 2, 1, 0.5 * 2 / 3]);
   assert.match(s.bandNote(bands, 3), /Best against 1600-1699 \(67% score\), hardest against 1800-1899 \(33%\)/);
@@ -1022,4 +1043,20 @@ console.log('seek times ok');
   assert.ok(set[0].rating < 560 && set.at(-1).rating > 1950);
   assert.equal(woodpeckerSet(tactics.slice(0, 10)).length, 10);
   console.log('woodpecker ok');
+}
+
+// The turning point: the loser's slip after which the winner is clearly better and never lets go
+{
+  const { turningPoint } = analysis;
+  const colors = Array.from({ length: 8 }, (_, i) => i % 2 ? 'b' : 'w');
+  // White wins. The score (for White) is -150, -120, -150, 0, +400 after Black's slip... moves 0-7
+  const lost = [-150, -120, -150, -130, 300, 450, 500, 600, 900]; // White was worse until move 4 (Black's), then better for good
+  assert.equal(turningPoint(lost, colors, '1-0'), 3);
+  assert.equal(turningPoint(lost, colors, '0-1'), null);      // the result decides who the protagonist is
+  assert.equal(turningPoint(lost, colors, '1/2-1/2'), null);  // a draw has no winner
+  assert.equal(turningPoint([0, 20, 10, 15, 450, 500, 520, 480, 700], colors, '1-0'), 3); // from level: the move must be played and is
+  assert.equal(turningPoint([-150, -120, -150, -130, 300, 450, 500, -200, 900], colors, '1-0'), 7); // the first advantage slipped away again: the turning point is the last slip that decided it
+  assert.equal(turningPoint([200, 250, 300, 350, 400, 450, 500, 600, 900], colors, '1-0'), null); // winning all along
+  assert.equal(turningPoint(lost.slice(0, 5), colors, '1-0'), null); // not fully analysed
+  console.log('turning point ok');
 }
